@@ -59,6 +59,7 @@
       {% elif share.status == "claimed" %}
         <div class="status ok">Confirmed for {{ accepted.claimant.profile.display_name }}. Mark it picked up once they have it.</div>
         <div class="actions">
+          {% if thread %}<a class="btn btn-outline-dark btn-block" href="{% url 'thread' thread.pk %}">Message {{ accepted.claimant.profile.display_name }}</a>{% endif %}
           <form method="post" action="{% url 'share_action' share.pk 'complete' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-primary btn-block" type="submit">Mark as picked up</button></form>
           <form method="post" action="{% url 'share_action' share.pk 'cancel' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-text btn-block" type="submit">Cancel the share</button></form>
         </div>
@@ -75,6 +76,7 @@
       {% elif my_claim.status == "accepted" and share.status == "claimed" %}
         <div class="status ok">Confirmed. It's yours to pick up{% if share.pickup_window %} {{ share.pickup_window|lower }}{% endif %}.</div>
         <div class="actions">
+          {% if thread %}<a class="btn btn-outline-dark btn-block" href="{% url 'thread' thread.pk %}">Message {{ owner.display_name }}</a>{% endif %}
           <form method="post" action="{% url 'share_action' share.pk 'complete' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-primary btn-block" type="submit">I picked it up</button></form>
           <form method="post" action="{% url 'share_action' share.pk 'leave' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-text btn-block" type="submit">I can't make it, give it back</button></form>
         </div>

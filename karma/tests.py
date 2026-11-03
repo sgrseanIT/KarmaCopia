@@ -6,7 +6,19 @@ from django.urls import reverse
 from django.utils import timezone
 
 from karma import services
-from karma.models import Claim, CupboardItem, FoodItem, Friendship, KarmaEvent, Share
+from karma.models import (
+    Claim,
+    Coupon,
+    CupboardItem,
+    FoodItem,
+    Friendship,
+    KarmaEvent,
+    Request,
+    RequestOffer,
+    Share,
+    Thread,
+    UserCoupon,
+)
 
 User = get_user_model()
 
@@ -283,3 +295,171 @@ def test_app_pages_render_for_logged_in_user(client, name):
     resp = client.get(reverse(name))
     assert resp.status_code == 200
     assert b"Karmacopia" in resp.content
+
+
+# ---------------------------------------------------------------------------
+# Requests and offers (Phase 2)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_request_offer_accept_creates_confirmed_share_and_thread():
+    asker, helper, other = make_user("asker", karma=50), make_user("helper", karma=50), make_user("other")
+    req = services.create_request(asker, "swiss cheese", "2 slices")
+    assert req.food_item.name == "Swiss Cheese"
+
+    o1 = services.offer_on_request(req, helper)
+    o2 = services.offer_on_request(req, other)
+    assert CupboardItem.objects.filter(owner=helper, food_item=req.food_item).exists()  # add as you go
+
+    share = services.accept_offer(o1, asker)
+    req.refresh_from_db(); o2.refresh_from_db()
+    assert req.status == Request.Status.MATCHED
+    assert o2.status == RequestOffer.Status.DECLINED
+    assert share.owner == helper and share.request == req and share.status == Share.Status.CLAIMED
+    assert share.accepted_claim.claimant == asker
+    assert set(share.thread.members.values_list("user_id", flat=True)) == {asker.pk, helper.pk}
+
+    events = services.complete_share(share, asker)
+    req.refresh_from_db()
+    assert req.status == Request.Status.FULFILLED
+    assert {e.user_id: e.reason for e in events}[helper.pk] == KarmaEvent.Reason.REQUEST_FULFILLED
+    assert KarmaEvent.score_for(helper) == 65
+
+
+@pytest.mark.django_db
+def test_request_guards():
+    asker, helper = make_user("asker"), make_user("helper")
+    req = services.create_request(asker, "Milk")
+    with pytest.raises(services.ShareError):
+        services.offer_on_request(req, asker)
+    services.offer_on_request(req, helper)
+    with pytest.raises(services.ShareError):
+        services.offer_on_request(req, helper)
+    offer = req.offer_by(helper)
+    with pytest.raises(services.ShareError):
+        services.accept_offer(offer, helper)
+    services.cancel_request(req, asker)
+    offer.refresh_from_db(); req.refresh_from_db()
+    assert req.status == Request.Status.CANCELLED and offer.status == RequestOffer.Status.DECLINED
+
+
+@pytest.mark.django_db
+def test_cancelling_matched_share_reopens_request():
+    asker, helper = make_user("asker"), make_user("helper")
+    req = services.create_request(asker, "Rice")
+    share = services.accept_offer(services.offer_on_request(req, helper), asker)
+    services.cancel_share(share, helper)
+    req.refresh_from_db()
+    assert req.status == Request.Status.OPEN
+
+
+# ---------------------------------------------------------------------------
+# Messages
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_thread_messages_and_unread_tracking():
+    giver, taker, stranger = make_user("giver"), make_user("taker"), make_user("s")
+    share = make_share(giver)
+    services.accept_claim(services.claim_share(share, taker), giver)
+    thread = share.thread
+    with pytest.raises(services.ShareError):
+        services.post_message(thread, stranger, "hi")
+    with pytest.raises(services.ShareError):
+        services.post_message(thread, giver, "   ")
+    services.post_message(thread, giver, "On the porch")
+    assert thread.unread_for(taker) and not thread.unread_for(giver)
+    assert services.unread_thread_count(taker) == 1
+    services.mark_thread_read(thread, taker)
+    assert not Thread.objects.get(pk=thread.pk).unread_for(taker)
+
+
+@pytest.mark.django_db
+def test_thread_view_requires_membership_and_posting_works(client):
+    giver, taker, stranger = make_user("giver"), make_user("taker"), make_user("s")
+    share = make_share(giver)
+    services.accept_claim(services.claim_share(share, taker), giver)
+    thread = share.thread
+    client.force_login(stranger)
+    assert client.get(reverse("thread", args=[thread.pk])).status_code == 404
+    client.force_login(taker)
+    assert client.get(reverse("thread", args=[thread.pk])).status_code == 200
+    resp = client.post(reverse("thread_post", args=[thread.pk]), {"body": "See you at 6"}, HTTP_HX_REQUEST="true")
+    assert resp.status_code == 200 and b"See you at 6" in resp.content
+    assert thread.messages.count() == 1
+
+
+# ---------------------------------------------------------------------------
+# Coupon fallback and Promotions
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_request_with_no_offers_unlocks_best_coupon_once(client):
+    asker = make_user("asker", karma=200)
+    Coupon.objects.create(grocer="A", title="$10 off", min_karma=250)
+    best = Coupon.objects.create(grocer="B", title="15% off", min_karma=150)
+    Coupon.objects.create(grocer="C", title="$5 off", min_karma=0)
+    req = services.create_request(asker, "Saffron")
+    client.force_login(asker)
+    resp = client.get(reverse("request_detail", args=[req.pk]))
+    assert resp.context["coupon"].coupon == best
+    assert UserCoupon.objects.filter(user=asker).count() == 1
+    client.get(reverse("request_detail", args=[req.pk]))
+    assert UserCoupon.objects.filter(user=asker).count() == 1  # not granted twice
+
+
+@pytest.mark.django_db
+def test_request_detail_prefers_alternatives_over_coupon(client):
+    asker, nb = make_user("asker", karma=100), make_user("nb")
+    Coupon.objects.create(grocer="C", title="$5 off", min_karma=0)
+    make_share(nb, "Flour")
+    req = services.create_request(asker, "Flour")
+    client.force_login(asker)
+    resp = client.get(reverse("request_detail", args=[req.pk]))
+    assert len(resp.context["alternatives"]) == 1
+    assert resp.context["coupon"] is None
+    assert not UserCoupon.objects.filter(user=asker).exists()
+
+
+@pytest.mark.django_db
+def test_taking_a_gone_share_redirects_to_fallback(client):
+    giver, first, second = make_user("giver"), make_user("first"), make_user("second", karma=10)
+    Coupon.objects.create(grocer="C", title="$5 off", min_karma=0)
+    share = make_share(giver)
+    services.accept_claim(services.claim_share(share, first), giver)
+    client.force_login(second)
+    resp = client.post(reverse("share_action", args=[share.pk, "take"]))
+    assert resp["Location"] == reverse("share_gone", args=[share.pk])
+    resp = client.get(resp["Location"])
+    assert resp.status_code == 200 and resp.context["coupon"] is not None
+    client.get(reverse("share_gone", args=[share.pk]))
+    assert UserCoupon.objects.filter(user=second).count() == 1
+
+
+@pytest.mark.django_db
+def test_promotions_claim_respects_karma(client):
+    me = make_user("me", karma=100)
+    cheap = Coupon.objects.create(grocer="C", title="$5 off", min_karma=0)
+    pricey = Coupon.objects.create(grocer="W", title="$10 off", min_karma=250)
+    client.force_login(me)
+    client.post(reverse("promotion_claim", args=[cheap.pk]))
+    client.post(reverse("promotion_claim", args=[pricey.pk]))
+    held = set(UserCoupon.objects.filter(user=me).values_list("coupon_id", flat=True))
+    assert held == {cheap.pk}
+    resp = client.get(reverse("promotions"))
+    assert [c.pk for c in resp.context["locked"]] == [pricey.pk]
+
+
+@pytest.mark.django_db
+def test_ask_bar_creates_request_and_inbox_badge_counts_offers(client):
+    asker, helper = make_user("asker"), make_user("helper")
+    client.force_login(asker)
+    resp = client.post(reverse("request_create"), {"food_name": "Lemons", "quantity": "2"})
+    req = Request.objects.get()
+    assert resp["Location"] == reverse("request_detail", args=[req.pk])
+    services.offer_on_request(req, helper)
+    badge = client.get(reverse("inbox_badge"))
+    assert b">1<" in badge.content

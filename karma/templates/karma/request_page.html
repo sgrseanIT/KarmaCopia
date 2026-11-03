@@ -1,0 +1,6 @@
+{% extends "karma/base.html" %}
+
+{% block title %}{{ req.title }} - Karmacopia{% endblock %}
+{% block heading %}Request{% endblock %}
+{% block content %}<p class="muted"><a href="{{ next }}">Back</a></p>{% endblock %}
+{% block modal %}{% include partial %}{% endblock %}

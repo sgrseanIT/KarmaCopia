@@ -1,6 +1,20 @@
 from django.contrib import admin
 
-from .models import Claim, CupboardItem, FoodItem, Friendship, KarmaEvent, Profile, Share
+from .models import (
+    Claim,
+    Coupon,
+    CupboardItem,
+    FoodItem,
+    Friendship,
+    KarmaEvent,
+    Message,
+    Profile,
+    Request,
+    RequestOffer,
+    Share,
+    Thread,
+    UserCoupon,
+)
 
 
 @admin.register(Profile)
@@ -48,3 +62,37 @@ class ClaimAdmin(admin.ModelAdmin):
 class KarmaEventAdmin(admin.ModelAdmin):
     list_display = ("user", "delta", "reason", "share", "created_at")
     list_filter = ("reason",)
+
+
+class OfferInline(admin.TabularInline):
+    model = RequestOffer
+    extra = 0
+
+
+@admin.register(Request)
+class RequestAdmin(admin.ModelAdmin):
+    list_display = ("food_item", "requester", "quantity", "status", "coupon_checked", "created_at")
+    list_filter = ("status",)
+    inlines = [OfferInline]
+
+
+class MessageInline(admin.TabularInline):
+    model = Message
+    extra = 0
+
+
+@admin.register(Thread)
+class ThreadAdmin(admin.ModelAdmin):
+    list_display = ("share", "last_message_at", "created_at")
+    inlines = [MessageInline]
+
+
+@admin.register(Coupon)
+class CouponAdmin(admin.ModelAdmin):
+    list_display = ("grocer", "title", "min_karma", "expires_on", "is_active")
+    list_filter = ("is_active", "grocer")
+
+
+@admin.register(UserCoupon)
+class UserCouponAdmin(admin.ModelAdmin):
+    list_display = ("user", "coupon", "reason", "earned_at", "redeemed_at")

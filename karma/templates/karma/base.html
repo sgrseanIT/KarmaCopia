@@ -21,7 +21,7 @@
       {% for item in primary_nav %}
         <a href="{{ item.url }}" class="{% if item.active %}active{% endif %}">
           <svg class="icon"><use href="#i-{{ item.icon }}"/></svg>{{ item.label }}
-          {% if item.name == "inbox" and inbox_count %}<span class="count">{{ inbox_count }}</span>{% endif %}
+          {% if item.name == "inbox" %}{% include "karma/_badge.html" with spot="drawer" %}{% endif %}
         </a>
       {% endfor %}
       <hr>
@@ -54,7 +54,7 @@
       <a href="{{ item.url }}" class="{% if item.active %}active{% endif %}">
         <svg class="icon"><use href="#i-{{ item.icon }}"/></svg>
         <span>{{ item.label }}</span>
-        {% if item.name == "inbox" and inbox_count %}<span class="count">{{ inbox_count }}</span>{% endif %}
+        {% if item.name == "inbox" %}{% include "karma/_badge.html" with spot="tab" %}{% endif %}
       </a>
     {% endfor %}
   </nav>

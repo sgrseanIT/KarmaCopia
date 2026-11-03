@@ -160,6 +160,10 @@ class Share(models.Model):
     cupboard_item = models.ForeignKey(
         CupboardItem, null=True, blank=True, on_delete=models.SET_NULL, related_name="shares"
     )
+    request = models.ForeignKey(
+        "Request", null=True, blank=True, on_delete=models.SET_NULL, related_name="shares",
+        help_text="Set when this share was created to fulfil a request.",
+    )
     food_item = models.ForeignKey(FoodItem, on_delete=models.PROTECT)
     quantity = models.CharField(max_length=40, blank=True)
     photo = models.ImageField(upload_to="shares/", blank=True)
@@ -248,6 +252,183 @@ class Claim(models.Model):
 
     def __str__(self):
         return f"{self.claimant} wants {self.share.food_item} [{self.status}]"
+
+
+# ---------------------------------------------------------------------------
+# Requests ("What do you need?")
+# ---------------------------------------------------------------------------
+
+
+class Request(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        MATCHED = "matched", "Matched"  # an offer was accepted; hand-off in progress
+        FULFILLED = "fulfilled", "Fulfilled"
+        CANCELLED = "cancelled", "Cancelled"
+
+    requester = models.ForeignKey(User, on_delete=models.CASCADE, related_name="requests")
+    food_item = models.ForeignKey(FoodItem, on_delete=models.PROTECT)
+    quantity = models.CharField(max_length=40, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    visibility = models.CharField(
+        max_length=20, choices=Share.Visibility.choices, default=Share.Visibility.NEIGHBOURHOOD
+    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
+    coupon_checked = models.BooleanField(default=False, help_text="A fallback coupon was looked for once")
+    coupon = models.ForeignKey(
+        "UserCoupon", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.requester} needs {self.food_item} [{self.status}]"
+
+    @property
+    def title(self) -> str:
+        return self.food_item.name
+
+    @property
+    def is_open(self) -> bool:
+        return self.status == self.Status.OPEN
+
+    @property
+    def pending_offers(self):
+        return self.offers.filter(status=RequestOffer.Status.PENDING).select_related("offerer__profile")
+
+    @property
+    def offer_count(self) -> int:
+        return self.offers.filter(status=RequestOffer.Status.PENDING).count()
+
+    @property
+    def matched_share(self) -> "Share | None":
+        return self.shares.exclude(status=Share.Status.CANCELLED).first()
+
+    def offer_by(self, user) -> "RequestOffer | None":
+        return self.offers.filter(offerer=user).exclude(status=RequestOffer.Status.WITHDRAWN).first()
+
+
+class RequestOffer(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    request = models.ForeignKey(Request, on_delete=models.CASCADE, related_name="offers")
+    offerer = models.ForeignKey(User, on_delete=models.CASCADE, related_name="offers")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.offerer} offers {self.request.food_item} [{self.status}]"
+
+
+# ---------------------------------------------------------------------------
+# Messages (one thread per confirmed share, between giver and taker)
+# ---------------------------------------------------------------------------
+
+
+class Thread(models.Model):
+    share = models.OneToOneField(Share, on_delete=models.CASCADE, related_name="thread")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_message_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-last_message_at", "-created_at"]
+
+    def __str__(self):
+        return f"Thread<{self.share}>"
+
+    def other_member(self, user):
+        member = self.members.exclude(user=user).select_related("user__profile").first()
+        return member.user if member else None
+
+    def membership(self, user):
+        return self.members.filter(user=user).first()
+
+    def unread_for(self, user) -> bool:
+        if self.last_message_at is None:
+            return False
+        member = self.membership(user)
+        if member is None:
+            return False
+        if member.last_read_at is None or member.last_read_at < self.last_message_at:
+            last = self.messages.order_by("-sent_at").first()
+            return last is not None and last.sender_id != user.pk
+        return False
+
+    @property
+    def last_message(self):
+        return self.messages.order_by("-sent_at").first()
+
+
+class ThreadMember(models.Model):
+    thread = models.ForeignKey(Thread, on_delete=models.CASCADE, related_name="members")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="thread_memberships")
+    last_read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = [("thread", "user")]
+
+
+class Message(models.Model):
+    thread = models.ForeignKey(Thread, on_delete=models.CASCADE, related_name="messages")
+    sender = models.ForeignKey(User, on_delete=models.CASCADE, related_name="sent_messages")
+    body = models.CharField(max_length=500)
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["sent_at"]
+
+    def __str__(self):
+        return f"{self.sender}: {self.body[:30]}"
+
+
+# ---------------------------------------------------------------------------
+# Promotions (grocer coupons unlocked by Karma)
+# ---------------------------------------------------------------------------
+
+
+class Coupon(models.Model):
+    grocer = models.CharField(max_length=80)
+    title = models.CharField(max_length=80, help_text="e.g. $10 off $50")
+    details = models.CharField(max_length=200, blank=True)
+    code = models.CharField(max_length=40, blank=True)
+    min_karma = models.PositiveIntegerField(default=0)
+    expires_on = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-min_karma", "grocer"]
+
+    def __str__(self):
+        return f"{self.grocer}: {self.title}"
+
+    @property
+    def expiry_label(self) -> str:
+        return relative_expiry(self.expires_on)
+
+
+class UserCoupon(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="coupons")
+    coupon = models.ForeignKey(Coupon, on_delete=models.CASCADE, related_name="holders")
+    reason = models.CharField(max_length=120, blank=True)
+    earned_at = models.DateTimeField(auto_now_add=True)
+    redeemed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = [("user", "coupon")]
+        ordering = ["-earned_at"]
+
+    def __str__(self):
+        return f"{self.user} holds {self.coupon}"
 
 
 # ---------------------------------------------------------------------------

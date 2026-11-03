@@ -4,6 +4,18 @@
 {% block heading %}Karma Board{% endblock %}
 
 {% block content %}
+  <form class="ask-bar" method="post" action="{% url 'request_create' %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{% url 'board' %}">
+    <label class="sr-only" for="ask-food">What do you need?</label>
+    <input id="ask-food" type="text" name="food_name" placeholder="What do you need today?" maxlength="80" required autocomplete="off">
+    <input type="text" name="quantity" placeholder="How much?" maxlength="40" class="ask-qty">
+    <button class="btn btn-primary" type="submit">Ask</button>
+  </form>
+  {% if neighbour_requests %}
+    <p class="ask-note"><a href="{% url 'inbox' %}#neighbours">{{ neighbour_requests }} neighbour{{ neighbour_requests|pluralize }} need{{ neighbour_requests|pluralize:"s," }} something. Can you help?</a></p>
+  {% endif %}
+
   <div class="chips" role="tablist" aria-label="Filter the board">
     {% for f in filters %}
       <a class="chip {% if f.active %}active{% endif %}" href="{% url 'board' %}{% if f.key != 'all' %}?f={{ f.key }}{% endif %}" role="tab" aria-selected="{{ f.active|yesno:'true,false' }}">{{ f.label }}</a>

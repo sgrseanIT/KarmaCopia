@@ -1,0 +1,10 @@
+<div class="coupon">
+  <div class="coupon-head">
+    <span class="coupon-grocer">{{ uc.coupon.grocer }}</span>
+    <span class="coupon-exp">{% if uc.coupon.expires_on %}{{ uc.coupon.expiry_label|capfirst }}{% else %}No expiry{% endif %}</span>
+  </div>
+  <div class="coupon-title">{{ uc.coupon.title }}</div>
+  {% if uc.coupon.details %}<div class="coupon-details">{{ uc.coupon.details }}</div>{% endif %}
+  {% if uc.coupon.code %}<div class="coupon-code">Code <strong>{{ uc.coupon.code }}</strong></div>{% endif %}
+  <div class="coupon-foot">Show the cashier at checkout. Saved in <a href="{% url 'promotions' %}">Promotions</a>.</div>
+</div>

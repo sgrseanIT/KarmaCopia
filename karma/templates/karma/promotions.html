@@ -1,0 +1,48 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Promotions - Karmacopia{% endblock %}
+{% block heading %}Promotions{% endblock %}
+
+{% block content %}
+  <p class="lead muted">Offers from local grocers. Higher Karma, better deals. Your Karma is {{ score }}.</p>
+
+  <section class="list-section">
+    <h3>Your coupons</h3>
+    {% if mine %}
+      {% for uc in mine %}
+        {% include "karma/_coupon.html" with uc=uc %}
+        <p class="muted small coupon-reason">{{ uc.reason }} &middot; {{ uc.earned_at|date:"j M" }}</p>
+      {% endfor %}
+    {% else %}
+      <p class="muted">None yet. Coupons appear when a share slips away or nobody has what you need, and you can claim any you have unlocked below.</p>
+    {% endif %}
+  </section>
+
+  {% if available %}
+    <section class="list-section">
+      <h3>Unlocked by your Karma</h3>
+      <ul class="list">
+        {% for c in available %}
+          <li>
+            <div class="grow"><strong>{{ c.grocer }}</strong> &middot; {{ c.title }}<div class="muted small">{{ c.details }}</div></div>
+            <form method="post" action="{% url 'promotion_claim' c.pk %}">{% csrf_token %}<button class="btn btn-small btn-primary" type="submit">Get it</button></form>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if locked %}
+    <section class="list-section">
+      <h3>Keep sharing to unlock</h3>
+      <ul class="list">
+        {% for c in locked %}
+          <li>
+            <div class="grow"><strong>{{ c.grocer }}</strong> &middot; {{ c.title }}<div class="muted small">{{ c.details }}</div></div>
+            <span class="pill pill-locked">{{ c.min_karma }} Karma</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+{% endblock %}

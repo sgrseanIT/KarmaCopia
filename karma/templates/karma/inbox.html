@@ -4,30 +4,89 @@
 {% block heading %}Inbox{% endblock %}
 
 {% block content %}
-  <section class="list-section">
-    <h3>People asking for your food</h3>
-    {% if incoming %}
+  {% if incoming_claims or incoming_offers %}
+    <section class="list-section">
+      <h3>Needs your answer</h3>
       <ul class="list">
-        {% for c in incoming %}
+        {% for c in incoming_claims %}
           <li>
             <img class="thumb" src="{{ c.share.image_url }}" alt="">
             <div class="grow">
               <div><strong>{{ c.claimant.profile.display_name }}</strong> wants your <strong>{{ c.share.title }}</strong></div>
-              <div class="muted small">Karma {{ c.claimant.profile.karma_score }} &middot; asked {{ c.created_at|timesince }} ago</div>
+              <div class="muted small">Karma {{ c.claimant.profile.karma_score }} &middot; {{ c.created_at|timesince }} ago</div>
             </div>
             <a class="btn btn-small btn-primary" href="{% url 'share_detail' c.share.pk %}?next={% url 'inbox' %}" hx-get="{% url 'share_detail' c.share.pk %}?next={% url 'inbox' %}" hx-target="#modal">Review</a>
           </li>
         {% endfor %}
+        {% for o in incoming_offers %}
+          <li>
+            <img class="thumb" src="{{ o.request.food_item.image_url }}" alt="">
+            <div class="grow">
+              <div><strong>{{ o.offerer.profile.display_name }}</strong> has the <strong>{{ o.request.title }}</strong> you asked for</div>
+              <div class="muted small">Karma {{ o.offerer.profile.karma_score }} &middot; {{ o.created_at|timesince }} ago</div>
+            </div>
+            <a class="btn btn-small btn-primary" href="{% url 'request_detail' o.request.pk %}?next={% url 'inbox' %}" hx-get="{% url 'request_detail' o.request.pk %}?next={% url 'inbox' %}" hx-target="#modal">Review</a>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <section class="list-section">
+    <h3>Messages</h3>
+    {% if threads %}
+      <ul class="list">
+        {% for t in threads %}
+          <li class="{% if t.unread %}unread{% endif %}">
+            <img class="avatar small" src="{{ t.other.profile.avatar_url }}" alt="">
+            <div class="grow">
+              <div><strong>{{ t.other.profile.display_name }}</strong> <span class="muted small">&middot; {{ t.share.title }}</span></div>
+              <div class="muted small preview">{% if t.preview %}{% if t.preview.sender_id == user.pk %}You: {% endif %}{{ t.preview.body|truncatechars:60 }}{% else %}No messages yet{% endif %}</div>
+            </div>
+            {% if t.unread %}<span class="dot" aria-label="Unread"></span>{% endif %}
+            <a class="btn btn-small btn-outline-dark" href="{% url 'thread' t.pk %}">Open</a>
+          </li>
+        {% endfor %}
       </ul>
     {% else %}
-      <p class="muted">No requests waiting on you.</p>
+      <p class="muted">Conversations start when a share is confirmed.</p>
     {% endif %}
   </section>
 
-  {% if to_hand_off %}
-    <section class="list-section">
-      <h3>Ready to hand off</h3>
+  <section class="list-section" id="neighbours">
+    <h3>Neighbours need</h3>
+    {% if neighbour_requests %}
       <ul class="list">
+        {% for r in neighbour_requests %}
+          <li>
+            <img class="thumb" src="{{ r.food_item.image_url }}" alt="">
+            <div class="grow">
+              <div><strong>{{ r.requester.profile.display_name }}</strong> needs <strong>{{ r.title|lower }}</strong>{% if r.quantity %}, {{ r.quantity }}{% endif %}</div>
+              <div class="muted small">{{ r.distance_label }} &middot; {{ r.created_at|timesince }} ago{% if r.my_offer %} &middot; you offered{% endif %}</div>
+            </div>
+            <a class="btn btn-small {% if r.my_offer %}btn-outline-dark{% else %}btn-primary{% endif %}" href="{% url 'request_detail' r.pk %}?next={% url 'inbox' %}" hx-get="{% url 'request_detail' r.pk %}?next={% url 'inbox' %}" hx-target="#modal">{% if r.my_offer %}Open{% else %}I have some{% endif %}</a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">Nobody is asking for anything right now.</p>
+    {% endif %}
+  </section>
+
+  {% if my_requests or to_hand_off or outgoing %}
+    <section class="list-section">
+      <h3>In progress</h3>
+      <ul class="list">
+        {% for r in my_requests %}
+          <li>
+            <img class="thumb" src="{{ r.food_item.image_url }}" alt="">
+            <div class="grow">
+              <div>You asked for <strong>{{ r.title|lower }}</strong></div>
+              <div class="muted small">{% if r.status == "matched" %}Matched, pick it up{% elif r.offer_count %}{{ r.offer_count }} offer{{ r.offer_count|pluralize }}{% else %}Waiting for a neighbour{% endif %}</div>
+            </div>
+            <a class="btn btn-small btn-outline-dark" href="{% url 'request_detail' r.pk %}?next={% url 'inbox' %}" hx-get="{% url 'request_detail' r.pk %}?next={% url 'inbox' %}" hx-target="#modal">Open</a>
+          </li>
+        {% endfor %}
         {% for s in to_hand_off %}
           <li>
             <img class="thumb" src="{{ s.image_url }}" alt="">
@@ -38,30 +97,17 @@
             <a class="btn btn-small btn-outline-dark" href="{% url 'share_detail' s.pk %}?next={% url 'inbox' %}" hx-get="{% url 'share_detail' s.pk %}?next={% url 'inbox' %}" hx-target="#modal">Open</a>
           </li>
         {% endfor %}
-      </ul>
-    </section>
-  {% endif %}
-
-  <section class="list-section">
-    <h3>Things you asked for</h3>
-    {% if outgoing %}
-      <ul class="list">
         {% for c in outgoing %}
           <li>
             <img class="thumb" src="{{ c.share.image_url }}" alt="">
             <div class="grow">
               <div><strong>{{ c.share.title }}</strong> from {{ c.share.owner.profile.display_name }}</div>
-              <div class="muted small">
-                {% if c.status == "accepted" %}Confirmed. {{ c.share.pickup_spot|default:"See details for pickup" }}{% else %}Waiting for {{ c.share.owner.profile.display_name }}{% endif %}
-              </div>
+              <div class="muted small">{% if c.status == "accepted" %}Confirmed. {{ c.share.pickup_spot|default:"See details for pickup" }}{% else %}Waiting for {{ c.share.owner.profile.display_name }}{% endif %}</div>
             </div>
             <a class="btn btn-small btn-outline-dark" href="{% url 'share_detail' c.share.pk %}?next={% url 'inbox' %}" hx-get="{% url 'share_detail' c.share.pk %}?next={% url 'inbox' %}" hx-target="#modal">Open</a>
           </li>
         {% endfor %}
       </ul>
-    {% else %}
-      <p class="muted">Nothing pending. Browse the <a href="{% url 'board' %}">Karma Board</a>.</p>
-    {% endif %}
-  </section>
-  <p class="muted small">Messages to coordinate pickup arrive in Phase 2.</p>
+    </section>
+  {% endif %}
 {% endblock %}

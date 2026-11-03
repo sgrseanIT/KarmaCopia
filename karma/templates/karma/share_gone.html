@@ -1,0 +1,32 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Already taken - Karmacopia{% endblock %}
+{% block heading %}Karma Board{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2>Someone beat you to the {{ share.title|lower }}.</h2>
+    <p class="muted">{{ share.owner.profile.display_name }}'s {{ share.title|lower }} already found a home.</p>
+
+    {% if alternatives %}
+      <h3>Also on the board</h3>
+      <ul class="list compact">
+        {% for s in alternatives %}
+          <li>
+            <img class="thumb" src="{{ s.image_url }}" alt="">
+            <div class="grow"><strong>{{ s.title }}</strong> from {{ s.owner.profile.display_name }}<div class="muted small">{{ s.quantity }} &middot; {{ s.expiry_label }} &middot; {{ s.distance_label }}</div></div>
+            <a class="btn btn-small btn-primary" href="{% url 'share_detail' s.pk %}" hx-get="{% url 'share_detail' s.pk %}" hx-target="#modal">Take it</a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>No one else nearby has {{ share.title|lower }} right now. You could
+        <a href="{% url 'board' %}">ask your neighbours</a> from the board.</p>
+      {% if coupon %}
+        <p class="muted small">Or, since your Karma is {{ karma_score }}, here is something for the store:</p>
+        {% include "karma/_coupon.html" with uc=coupon %}
+      {% endif %}
+    {% endif %}
+    <div class="actions"><a class="btn btn-outline-dark btn-block" href="{% url 'board' %}">Back to the board</a></div>
+  </div>
+{% endblock %}

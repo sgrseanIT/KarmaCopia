@@ -1,0 +1,1 @@
+{% if inbox_count %}<span class="count" id="inbox-badge-{{ spot }}" hx-get="{% url 'inbox_badge' %}?spot={{ spot }}" hx-trigger="every 20s" hx-swap="outerHTML">{{ inbox_count }}</span>{% else %}<span class="count empty" id="inbox-badge-{{ spot }}" hx-get="{% url 'inbox_badge' %}?spot={{ spot }}" hx-trigger="every 20s" hx-swap="outerHTML"></span>{% endif %}

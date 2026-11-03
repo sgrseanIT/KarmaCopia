@@ -1,0 +1,90 @@
+<div class="modal-scrim" onclick="closeModal()"></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="request-title">
+  <button class="modal-close" type="button" onclick="closeModal()" aria-label="Close">
+    <svg class="icon"><use href="#i-close"/></svg>
+  </button>
+
+  <div class="modal-photo short" style="background-image:url('{{ req.food_item.image_url }}')"></div>
+
+  <div class="modal-body">
+    <div class="owner-row">
+      <img class="avatar" src="{{ requester.avatar_url }}" alt="">
+      <div>
+        <div class="owner-name">{{ requester.display_name }}{% if req.is_mine %} (you){% endif %}</div>
+        <div class="muted small">Karma {{ requester.karma_score }}{% if req.distance_label and not req.is_mine %} &middot; {{ req.distance_label }}{% endif %}</div>
+      </div>
+    </div>
+
+    <h2 id="request-title">{% if req.is_mine %}You need{% else %}{{ requester.display_name }} needs{% endif %} {{ req.title|lower }}</h2>
+    <dl class="facts">
+      {% if req.quantity %}<dt>How much</dt><dd>{{ req.quantity }}</dd>{% endif %}
+      {% if req.note %}<dt>Note</dt><dd>{{ req.note }}</dd>{% endif %}
+      <dt>Asked</dt><dd>{{ req.created_at|timesince }} ago</dd>
+    </dl>
+
+    {% if req.is_mine %}
+      {% if req.status == "open" %}
+        {% if pending_offers %}
+          <div class="status ok">{{ pending_offers|length }} neighbour{{ pending_offers|length|pluralize }} {{ pending_offers|length|pluralize:"has,have" }} it.</div>
+          <ul class="claim-list">
+            {% for o in pending_offers %}
+              <li>
+                <img class="avatar small" src="{{ o.offerer.profile.avatar_url }}" alt="">
+                <span class="grow">{{ o.offerer.profile.display_name }} <span class="muted small">Karma {{ o.offerer.profile.karma_score }}</span></span>
+                <form method="post" action="{% url 'request_action' req.pk 'decline' %}">{% csrf_token %}<input type="hidden" name="offer" value="{{ o.pk }}"><input type="hidden" name="next" value="{{ next }}"><button class="btn btn-text" type="submit">No thanks</button></form>
+                <form method="post" action="{% url 'request_action' req.pk 'accept' %}">{% csrf_token %}<input type="hidden" name="offer" value="{{ o.pk }}"><button class="btn btn-primary" type="submit">Accept</button></form>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="status">Waiting for a neighbour who has some.</div>
+          {% if alternatives %}
+            <h3>Already on the board</h3>
+            <ul class="list compact">
+              {% for s in alternatives %}
+                <li>
+                  <img class="thumb" src="{{ s.image_url }}" alt="">
+                  <div class="grow"><strong>{{ s.title }}</strong> from {{ s.owner.profile.display_name }}<div class="muted small">{{ s.quantity }} &middot; {{ s.expiry_label }} &middot; {{ s.distance_label }}</div></div>
+                  <a class="btn btn-small btn-primary" href="{% url 'share_detail' s.pk %}?next={{ next }}" hx-get="{% url 'share_detail' s.pk %}?next={{ next }}" hx-target="#modal">Take it</a>
+                </li>
+              {% endfor %}
+            </ul>
+          {% elif coupon %}
+            <p class="muted small">No one nearby has it yet. In the meantime, your Karma unlocked this:</p>
+            {% include "karma/_coupon.html" with uc=coupon %}
+          {% endif %}
+        {% endif %}
+        <form method="post" action="{% url 'request_action' req.pk 'cancel' %}" class="actions">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-outline-dark btn-block" type="submit">Cancel request</button></form>
+      {% elif req.status == "matched" %}
+        <div class="status ok">{{ matched.owner.profile.display_name }} has your {{ req.title|lower }}. Pick it up and mark it done.</div>
+        <div class="actions">
+          {% if thread %}<a class="btn btn-primary btn-block" href="{% url 'thread' thread.pk %}">Open messages</a>{% endif %}
+          <a class="btn btn-outline-dark btn-block" href="{% url 'share_detail' matched.pk %}?next={{ next }}" hx-get="{% url 'share_detail' matched.pk %}?next={{ next }}" hx-target="#modal">See the item</a>
+        </div>
+      {% elif req.status == "fulfilled" %}
+        <div class="status ok">Fulfilled. Enjoy.</div>
+      {% else %}
+        <div class="status">Cancelled.</div>
+      {% endif %}
+
+    {% else %}
+      {% if my_offer and my_offer.status == "pending" %}
+        <div class="status">You offered. Waiting for {{ requester.display_name }}.</div>
+        <form method="post" action="{% url 'request_action' req.pk 'withdraw' %}" class="actions">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-outline-dark btn-block" type="submit">Withdraw offer</button></form>
+      {% elif my_offer and my_offer.status == "accepted" %}
+        <div class="status ok">{{ requester.display_name }} accepted. Hand it over and mark it done.</div>
+        {% if thread %}<div class="actions"><a class="btn btn-primary btn-block" href="{% url 'thread' thread.pk %}">Open messages</a></div>{% endif %}
+      {% elif my_offer and my_offer.status == "declined" %}
+        <div class="status">{{ requester.display_name }} got it from someone else.</div>
+      {% elif req.status == "open" %}
+        {% if req.offer_count %}<div class="muted small">{{ req.offer_count }} other{{ req.offer_count|pluralize }} offered</div>{% endif %}
+        <div class="actions row">
+          <button class="btn btn-outline-dark" type="button" onclick="closeModal()">Not me</button>
+          <form method="post" action="{% url 'request_action' req.pk 'offer' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-primary" type="submit">I have some</button></form>
+        </div>
+      {% else %}
+        <div class="status">This request is closed.</div>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>

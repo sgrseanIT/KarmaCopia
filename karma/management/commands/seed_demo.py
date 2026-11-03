@@ -12,8 +12,8 @@ from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from karma.models import Claim, CupboardItem, FoodItem, Friendship, KarmaEvent, Share
-from karma.services import accept_claim, claim_share, complete_share
+from karma.models import Claim, Coupon, CupboardItem, FoodItem, Friendship, KarmaEvent, Share
+from karma.services import accept_claim, claim_share, complete_share, create_request, post_message
 
 User = get_user_model()
 
@@ -78,6 +78,14 @@ SHARES = [
     ("diana", "Pickles", "1 jar", 30, dict(is_homemade=True, note="Dill, made in August")),
     ("jessica", "Cupcakes", "6", 1, dict(is_homemade=True, note="Contains nuts", pickup_window="Today before 8pm")),
     ("sean", "Eggs", "half a dozen", 9, dict(visibility=Share.Visibility.FRIENDS)),
+]
+
+# grocer, title, details, code, min_karma
+COUPONS = [
+    ("Whole Foods Market", "$10 off $50", "Any purchase of $50 or more. One per customer.", "KARMA10", 250),
+    ("Safeway", "15% off produce", "Fresh fruit and vegetables, in store only.", "KARMA15", 150),
+    ("Alameda Natural Grocery", "$5 off $25", "Welcome offer for Karmacopians.", "KARMA5", 0),
+    ("Farmers Market", "Free tote bag", "Show this at the info booth, Saturdays 9 to 1.", "", 50),
 ]
 
 
@@ -168,6 +176,26 @@ class Command(BaseCommand):
         spinach = Share.objects.get(owner=users["sean"], food_item=foods["Spinach"], status=Share.Status.OPEN)
         claim_share(spinach, users["jessica"])
 
+        # James is picking up Diana's bread; they have started coordinating.
+        bread = Share.objects.create(
+            owner=users["diana"], food_item=foods["Bread"], quantity="1 loaf",
+            expires_on=today + timedelta(days=3), pickup_spot="Front step", pickup_window="After 6pm",
+        )
+        bread_claim = claim_share(bread, users["james"])
+        accept_claim(bread_claim, users["diana"])
+        post_message(bread.thread, users["diana"], "Hey James! It's on the front step in a paper bag.")
+        post_message(bread.thread, users["james"], "Perfect, I'll swing by after work. Thanks!")
+
+        # Jessica needs Swiss cheese; Diana has some in her Cupboard, so she can offer.
+        create_request(users["jessica"], "Swiss Cheese", "a couple of slices", "For a sandwich tonight")
+
+        # Grocer coupons for Promotions and the fallback flow.
+        for grocer, title, details, code, min_karma in COUPONS:
+            Coupon.objects.update_or_create(
+                grocer=grocer, title=title,
+                defaults={"details": details, "code": code, "min_karma": min_karma, "is_active": True},
+            )
+
         # Top up Karma to the scores shown in the mockups.
         for username, _first, _zip, _rgb, target in DEMO_USERS:
             current = KarmaEvent.score_for(users[username])
@@ -176,5 +204,6 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(
             f"Seeded {len(users)} demo users (password: {DEMO_PASSWORD}), "
-            f"{FoodItem.objects.count()} foods, {Share.objects.filter(status='open').count()} open shares."
+            f"{FoodItem.objects.count()} foods, {Share.objects.filter(status='open').count()} open shares, "
+            f"{Coupon.objects.count()} coupons."
         ))

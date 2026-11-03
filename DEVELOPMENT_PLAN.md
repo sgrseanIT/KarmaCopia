@@ -256,12 +256,24 @@ Screens and flows:
 
 Done when: the two-browser demo in section 2 steps 1 to 3 works, and every Phase 1 item in section 5a is visible in the app.
 
-### Phase 2: Requests and messages
+### Phase 2: Requests and messages — DONE 2026-11-03
 - Request model and "Request Item" flow, offers from friends, accept.
 - Threads and messages tied to a Share or Request.
 - Request badge in nav via HTMX polling.
 - Coupon fallback when no one has it / someone already took it, plus Promotions page.
 - Done when: steps 4 and 5 of the demo work.
+
+Outcome: the "What do you need?" ask bar sits at the top of the Board and creates a
+Request. Neighbours see open requests in the Inbox and tap "I have some"; offering adds
+the food to their Cupboard when "add as you go" is on. Accepting an offer creates a
+confirmed Share so the existing hand-off, completion and Karma machinery applies, and
+the giver earns the +15 "fulfilled a request" rate. Every confirmed share opens a
+two-person message thread with quick replies; messages post over HTMX and refresh every
+8 seconds; the Inbox badge polls every 20 seconds and counts claims, offers and unread
+threads. Fallback order when something is missing: alternatives already on the board,
+then a coupon framed as unlocked by the user's Karma, at most once per request and once
+per missed share. Promotions lists held coupons, ones the user can claim, and ones that
+need more Karma. 37 tests pass. `deploy/reseed.sh` refreshes the server's demo data.
 
 ### Phase 3: Community surfaces
 - Local Sellers list, storefront, Food Banks (seeded, admin-editable).

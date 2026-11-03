@@ -287,6 +287,45 @@ body.splash main { padding: 0; }
 .setup-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 .setup-actions .btn-text { color: #fff; }
 
+/* Ask bar (requests) */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.ask-bar { display: flex; gap: 8px; margin-bottom: 8px; }
+.ask-bar input { flex: 1; min-width: 0; }
+.ask-bar .ask-qty { flex: 0 0 110px; }
+@media (max-width: 420px) { .ask-bar .ask-qty { display: none; } }
+.ask-note { margin: 0 0 12px; font-size: 14px; }
+
+/* Lists: compact and unread */
+.list.compact li { padding: 8px 10px; }
+.list li.unread { background: #e8f1fb; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--kc-blue); flex: none; }
+.count.empty { display: none; }
+.pill-locked { background: #9e9e9e; }
+
+/* Coupon card, modelled on the grocer coupon in the mockups */
+.coupon { border: 3px dashed #2e7d32; background: #8bc34a; color: #fff; border-radius: 6px; padding: 12px 14px; margin: 8px 0; box-shadow: var(--kc-shadow); }
+.coupon-head { display: flex; justify-content: space-between; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.coupon-title { font-size: 34px; font-weight: 700; line-height: 1.1; margin: 6px 0; }
+.coupon-details { font-size: 13px; opacity: 0.95; }
+.coupon-code { margin-top: 6px; font-size: 14px; }
+.coupon-foot { margin-top: 8px; font-size: 12px; opacity: 0.9; }
+.coupon-foot a { color: #fff; text-decoration: underline; }
+.coupon-reason { margin: 0 0 16px; }
+.modal-photo.short { height: 140px; }
+
+/* Messages */
+.thread-head { display: flex; align-items: center; gap: 12px; background: var(--kc-card); border-radius: 6px; padding: 10px 12px; box-shadow: var(--kc-shadow); color: var(--kc-text); margin-bottom: 12px; }
+.messages { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 12px; min-height: 120px; }
+.bubble { max-width: 80%; align-self: flex-start; background: var(--kc-card); border-radius: 14px 14px 14px 4px; padding: 8px 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.15); }
+.bubble.mine { align-self: flex-end; background: var(--kc-blue); color: #fff; border-radius: 14px 14px 4px 14px; }
+.bubble .when { font-size: 11px; opacity: 0.7; margin-top: 2px; }
+.composer { position: sticky; bottom: calc(var(--kc-tabbar-h) + 8px); background: var(--kc-bg); padding-top: 8px; }
+.composer .quick { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+.composer .quick .chip { cursor: pointer; font: inherit; font-size: 13px; height: 32px; }
+.composer-row { display: flex; gap: 8px; }
+.composer-row input { flex: 1; }
+@media (min-width: 900px) { .composer { bottom: 8px; } }
+
 /* Me and Karma */
 .profile-head { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
 .stats { display: flex; gap: 12px; margin-bottom: 16px; }

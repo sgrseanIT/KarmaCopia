@@ -1,0 +1,47 @@
+{% extends "karma/base.html" %}
+
+{% block title %}{{ other.profile.display_name }} - Messages - Karmacopia{% endblock %}
+{% block heading %}{{ other.profile.display_name }}{% endblock %}
+
+{% block content %}
+  <a class="thread-head" href="{% url 'share_detail' share.pk %}?next={% url 'thread' thread.pk %}" hx-get="{% url 'share_detail' share.pk %}?next={% url 'thread' thread.pk %}" hx-target="#modal">
+    <img class="thumb" src="{{ share.image_url }}" alt="">
+    <div class="grow">
+      <div><strong>{{ share.title }}</strong>{% if share.quantity %} &middot; {{ share.quantity }}{% endif %}</div>
+      <div class="muted small">
+        {% if share.status == "claimed" %}Confirmed{% if share.pickup_spot %} &middot; {{ share.pickup_spot }}{% endif %}{% if share.pickup_window %} &middot; {{ share.pickup_window }}{% endif %}
+        {% elif share.status == "completed" %}Handed off
+        {% else %}{{ share.get_status_display }}{% endif %}
+      </div>
+    </div>
+    <span class="muted small">Details</span>
+  </a>
+
+  <div id="messages" class="messages" hx-get="{% url 'thread_messages' thread.pk %}" hx-trigger="every 8s" hx-swap="innerHTML">
+    {% include "karma/_messages.html" %}
+  </div>
+
+  <form class="composer" method="post" action="{% url 'thread_post' thread.pk %}"
+        hx-post="{% url 'thread_post' thread.pk %}" hx-target="#messages" hx-swap="innerHTML"
+        hx-on::after-request="if(event.detail.successful){this.reset();}">
+    {% csrf_token %}
+    <div class="quick">
+      {% for q in quick_replies %}
+        <button class="chip" type="button" onclick="document.getElementById('body').value='{{ q|escapejs }}';document.getElementById('body').focus()">{{ q }}</button>
+      {% endfor %}
+    </div>
+    <div class="composer-row">
+      <label class="sr-only" for="body">Message</label>
+      <input id="body" type="text" name="body" placeholder="Coordinate pickup" maxlength="500" required autocomplete="off">
+      <button class="btn btn-primary" type="submit" aria-label="Send">Send</button>
+    </div>
+  </form>
+
+  {% if share.status == "claimed" %}
+    <form method="post" action="{% url 'share_action' share.pk 'complete' %}" class="actions">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{% url 'thread' thread.pk %}">
+      <button class="btn btn-outline-dark btn-block" type="submit">{% if share.owner_id == user.pk %}Mark as picked up{% else %}I picked it up{% endif %}</button>
+    </form>
+  {% endif %}
+{% endblock %}

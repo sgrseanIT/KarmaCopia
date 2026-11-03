@@ -1,0 +1,8 @@
+{% for m in msgs %}
+  <div class="bubble {% if m.sender_id == user.pk %}mine{% endif %}">
+    <div class="body">{{ m.body }}</div>
+    <div class="when">{% if m.sender_id != user.pk %}{{ m.sender.profile.display_name }} &middot; {% endif %}{{ m.sent_at|time:"g:i a" }}</div>
+  </div>
+{% empty %}
+  <p class="muted center small">Say hello and sort out the pickup.</p>
+{% endfor %}

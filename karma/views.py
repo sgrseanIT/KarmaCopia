@@ -1,20 +1,31 @@
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from . import services
+from .context_processors import inbox_count_for
 from .forms import CupboardAddForm, ProfileForm, SetupForm, ShareForm, SignupForm
 from .geo import distance_label, distance_miles
-from .models import Claim, CupboardItem, FoodItem, Friendship, KarmaEvent, Share
+from .models import (
+    Claim,
+    Coupon,
+    CupboardItem,
+    Friendship,
+    KarmaEvent,
+    Request,
+    RequestOffer,
+    Share,
+    Thread,
+    UserCoupon,
+)
 
 PAGE_TITLES = {
     "sellers": "Local Sellers",
     "foodbanks": "Food Banks",
-    "promotions": "Promotions",
     "network": "Karma Network",
     "settings": "Settings",
 }
@@ -25,6 +36,13 @@ BOARD_FILTERS = [
     ("nearby", "Nearby"),
     ("friends", "Friends"),
     ("mine", "Mine"),
+]
+
+QUICK_REPLIES = [
+    "On my way!",
+    "Left it on the porch.",
+    "Running 10 minutes late.",
+    "Got it, thank you!",
 ]
 
 
@@ -39,6 +57,30 @@ def _render_modal_or_page(request, partial, page, ctx):
 def _next_url(request, default="board"):
     nxt = request.POST.get("next") or request.GET.get("next")
     return nxt if nxt and nxt.startswith("/") else reverse(default)
+
+
+class Viewer:
+    """What the current user can see, computed once per request."""
+
+    def __init__(self, user):
+        self.user = user
+        self.profile = user.profile
+        self.friend_ids = Friendship.friend_ids(user)
+
+    def annotate(self, obj, owner):
+        owner_profile = owner.profile
+        obj.distance = distance_miles(self.profile.zip_code, owner_profile.zip_code)
+        obj.distance_label = distance_label(obj.distance)
+        obj.is_mine = owner.pk == self.user.pk
+        obj.is_friend = owner.pk in self.friend_ids
+        return obj
+
+    def can_see(self, obj):
+        if obj.is_mine or obj.is_friend:
+            return True
+        if obj.visibility == Share.Visibility.FRIENDS:
+            return False
+        return obj.distance is not None and obj.distance <= self.profile.share_radius_mi
 
 
 # ---------------------------------------------------------------------------
@@ -83,30 +125,27 @@ def setup(request):
 # ---------------------------------------------------------------------------
 
 
-def _annotate_for_viewer(share, viewer, viewer_profile, friend_ids):
-    owner_profile = share.owner.profile
-    share.distance = distance_miles(viewer_profile.zip_code, owner_profile.zip_code)
-    share.distance_label = distance_label(share.distance)
-    share.is_mine = share.owner_id == viewer.pk
-    share.is_friend = share.owner_id in friend_ids
-    return share
-
-
-def _visible_to(share, viewer, viewer_profile, friend_ids):
-    if share.is_mine or share.is_friend:
-        return True
-    if share.visibility == Share.Visibility.FRIENDS:
-        return False
-    return share.distance is not None and share.distance <= viewer_profile.share_radius_mi
+def _open_requests_for(viewer: Viewer):
+    """Open requests from other people the viewer could help with."""
+    out = []
+    qs = (
+        Request.objects.filter(status=Request.Status.OPEN)
+        .exclude(requester=viewer.user)
+        .select_related("requester__profile", "food_item")
+    )
+    for req in qs:
+        viewer.annotate(req, req.requester)
+        if viewer.can_see(req):
+            req.my_offer = req.offer_by(viewer.user)
+            out.append(req)
+    return out
 
 
 @login_required
 def board(request):
-    viewer = request.user
-    profile = viewer.profile
-    if not profile.setup_done:
+    viewer = Viewer(request.user)
+    if not viewer.profile.setup_done:
         return redirect("setup")
-    friend_ids = Friendship.friend_ids(viewer)
     active = request.GET.get("f", "all")
     if active not in dict(BOARD_FILTERS):
         active = "all"
@@ -114,8 +153,8 @@ def board(request):
     shares = []
     qs = Share.objects.filter(status=Share.Status.OPEN).select_related("owner__profile", "food_item")
     for share in qs:
-        _annotate_for_viewer(share, viewer, profile, friend_ids)
-        if not _visible_to(share, viewer, profile, friend_ids):
+        viewer.annotate(share, share.owner)
+        if not viewer.can_see(share):
             continue
         if active == "expiring" and not share.is_expiring_soon:
             continue
@@ -126,13 +165,13 @@ def board(request):
         if active == "mine" and not share.is_mine:
             continue
         shares.append(share)
-
     shares.sort(key=lambda s: (s.days_left is None, s.days_left if s.days_left is not None else 0, -s.pk))
+
     ctx = {
         "shares": shares,
         "filters": [{"key": k, "label": v, "active": k == active} for k, v in BOARD_FILTERS],
         "active_filter": active,
-        "has_friends": bool(friend_ids),
+        "neighbour_requests": len(_open_requests_for(viewer)),
     }
     return render(request, "karma/board.html", ctx)
 
@@ -142,11 +181,11 @@ def share_detail(request, pk):
     share = get_object_or_404(
         Share.objects.select_related("owner__profile", "food_item", "cupboard_item"), pk=pk
     )
-    viewer = request.user
-    profile = viewer.profile
-    _annotate_for_viewer(share, viewer, profile, Friendship.friend_ids(viewer))
-    my_claim = None if share.is_mine else share.claim_by(viewer)
+    viewer = Viewer(request.user)
+    viewer.annotate(share, share.owner)
+    my_claim = None if share.is_mine else share.claim_by(request.user)
     accepted = share.accepted_claim
+    thread = Thread.objects.filter(share=share).first()
     ctx = {
         "share": share,
         "owner": share.owner.profile,
@@ -155,6 +194,7 @@ def share_detail(request, pk):
         "pending_claims": share.pending_claims if share.is_mine else [],
         "show_exact_pickup": share.is_mine
         or (my_claim is not None and my_claim.status == Claim.Status.ACCEPTED),
+        "thread": thread if thread and thread.members.filter(user=request.user).exists() else None,
         "next": request.GET.get("next") or reverse("board"),
     }
     return _render_modal_or_page(request, "karma/_share_detail.html", "karma/share_page.html", ctx)
@@ -191,6 +231,9 @@ def share_action(request, pk, action):
     user = request.user
     try:
         if action == "take":
+            if not share.is_open and share.owner_id != user.pk:
+                # Someone beat them to it: offer alternatives, then a coupon.
+                return redirect("share_gone", pk=share.pk)
             services.claim_share(share, user)
             messages.success(request, f"Asked {share.owner.profile.display_name} for the {share.title}. Waiting for them to confirm.")
         elif action == "leave":
@@ -201,10 +244,10 @@ def share_action(request, pk, action):
             who = claim.claimant.profile.display_name
             if action == "accept":
                 services.accept_claim(claim, user)
-                messages.success(request, f"Confirmed. {who} can pick up the {share.title}.")
-            else:
-                services.decline_claim(claim, user)
-                messages.info(request, f"Declined {who}'s request.")
+                messages.success(request, f"Confirmed. {who} can pick up the {share.title}. Say hello in Messages.")
+                return redirect("thread", pk=share.thread.pk)
+            services.decline_claim(claim, user)
+            messages.info(request, f"Declined {who}'s request.")
         elif action == "complete":
             events = services.complete_share(share, user)
             mine = next((e for e in events if e.user_id == user.pk), None)
@@ -219,6 +262,105 @@ def share_action(request, pk, action):
     except services.ShareError as exc:
         messages.error(request, str(exc))
     return redirect(_next_url(request))
+
+
+@login_required
+def share_gone(request, pk):
+    """Shown when the viewer tried to take a share that was already gone."""
+    share = get_object_or_404(Share.objects.select_related("owner__profile", "food_item"), pk=pk)
+    viewer = Viewer(request.user)
+    alternatives = [
+        viewer.annotate(s, s.owner)
+        for s in services.alternatives_for(share.food_item, request.user, exclude_share=share)
+    ]
+    coupon = None
+    if not alternatives:
+        key = f"gone_coupon_{share.pk}"
+        if key in request.session:
+            coupon = UserCoupon.objects.filter(pk=request.session[key], user=request.user).first()
+        else:
+            coupon = services.unlock_coupon(request.user, f"Someone beat you to the {share.title}")
+            request.session[key] = coupon.pk if coupon else 0
+    ctx = {"share": share, "alternatives": alternatives, "coupon": coupon}
+    return render(request, "karma/share_gone.html", ctx)
+
+
+# ---------------------------------------------------------------------------
+# Requests
+# ---------------------------------------------------------------------------
+
+
+@login_required
+@require_POST
+def request_create(request):
+    name = request.POST.get("food_name", "").strip()
+    if not name:
+        messages.error(request, "Tell us what you need first.")
+        return redirect(_next_url(request))
+    req = services.create_request(
+        request.user, name, request.POST.get("quantity", ""), request.POST.get("note", "")
+    )
+    messages.success(request, f"Asked your neighbours for {req.title}.")
+    return redirect("request_detail", pk=req.pk)
+
+
+@login_required
+def request_detail(request, pk):
+    req = get_object_or_404(Request.objects.select_related("requester__profile", "food_item"), pk=pk)
+    viewer = Viewer(request.user)
+    viewer.annotate(req, req.requester)
+    my_offer = None if req.is_mine else req.offer_by(request.user)
+    alternatives, coupon = [], None
+    if req.is_mine and req.is_open:
+        alternatives = [
+            viewer.annotate(s, s.owner) for s in services.alternatives_for(req.food_item, request.user)
+        ]
+        if not req.offer_count and not alternatives:
+            coupon = services.coupon_for_request(req)
+    matched = req.matched_share
+    ctx = {
+        "req": req,
+        "requester": req.requester.profile,
+        "my_offer": my_offer,
+        "pending_offers": req.pending_offers if req.is_mine else [],
+        "matched": matched,
+        "thread": Thread.objects.filter(share=matched).first() if matched else None,
+        "alternatives": alternatives,
+        "coupon": coupon,
+        "next": request.GET.get("next") or reverse("inbox"),
+    }
+    return _render_modal_or_page(request, "karma/_request_detail.html", "karma/request_page.html", ctx)
+
+
+@login_required
+@require_POST
+def request_action(request, pk, action):
+    req = get_object_or_404(Request.objects.select_related("requester__profile", "food_item"), pk=pk)
+    user = request.user
+    try:
+        if action == "offer":
+            services.offer_on_request(req, user)
+            messages.success(request, f"Told {req.requester.profile.display_name} you have {req.title}.")
+        elif action == "withdraw":
+            services.withdraw_offer(req, user)
+            messages.info(request, "Offer withdrawn.")
+        elif action in ("accept", "decline"):
+            offer = get_object_or_404(RequestOffer, pk=request.POST.get("offer"), request=req)
+            who = offer.offerer.profile.display_name
+            if action == "accept":
+                share = services.accept_offer(offer, user)
+                messages.success(request, f"Confirmed. {who} has your {req.title}. Arrange pickup in Messages.")
+                return redirect("thread", pk=share.thread.pk)
+            services.decline_offer(offer, user)
+            messages.info(request, f"Declined {who}'s offer.")
+        elif action == "cancel":
+            services.cancel_request(req, user)
+            messages.info(request, f"Cancelled your request for {req.title}.")
+        else:
+            raise Http404
+    except services.ShareError as exc:
+        messages.error(request, str(exc))
+    return redirect(_next_url(request, default="inbox"))
 
 
 # ---------------------------------------------------------------------------
@@ -261,30 +403,109 @@ def cupboard_remove(request, pk):
 
 
 # ---------------------------------------------------------------------------
-# Inbox, Me, Karma
+# Inbox, threads
 # ---------------------------------------------------------------------------
 
 
 @login_required
 def inbox(request):
     user = request.user
-    incoming = (
+    viewer = Viewer(user)
+    incoming_claims = (
         Claim.objects.filter(share__owner=user, status=Claim.Status.PENDING, share__status=Share.Status.OPEN)
         .select_related("share__food_item", "claimant__profile")
         .order_by("created_at")
     )
-    to_hand_off = (
-        Share.objects.filter(owner=user, status=Share.Status.CLAIMED)
-        .select_related("food_item")
-        .order_by("-created_at")
+    incoming_offers = (
+        RequestOffer.objects.filter(
+            request__requester=user, status=RequestOffer.Status.PENDING, request__status=Request.Status.OPEN
+        )
+        .select_related("request__food_item", "offerer__profile")
+        .order_by("created_at")
     )
+    threads = []
+    for t in Thread.objects.filter(members__user=user).select_related("share__food_item").distinct():
+        t.other = t.other_member(user)
+        t.unread = t.unread_for(user)
+        t.preview = t.last_message
+        threads.append(t)
+    threads.sort(key=lambda t: (not t.unread, -(t.last_message_at or t.created_at).timestamp()))
+
+    my_requests = (
+        Request.objects.filter(requester=user, status__in=[Request.Status.OPEN, Request.Status.MATCHED])
+        .select_related("food_item")
+    )
+    to_hand_off = Share.objects.filter(owner=user, status=Share.Status.CLAIMED).select_related("food_item")
     outgoing = (
         Claim.objects.filter(claimant=user, status__in=[Claim.Status.PENDING, Claim.Status.ACCEPTED])
+        .exclude(share__status__in=[Share.Status.COMPLETED, Share.Status.CANCELLED])
         .select_related("share__food_item", "share__owner__profile")
         .order_by("-created_at")
     )
-    ctx = {"incoming": incoming, "to_hand_off": to_hand_off, "outgoing": outgoing}
+    ctx = {
+        "incoming_claims": incoming_claims,
+        "incoming_offers": incoming_offers,
+        "threads": threads,
+        "neighbour_requests": _open_requests_for(viewer),
+        "my_requests": my_requests,
+        "to_hand_off": to_hand_off,
+        "outgoing": outgoing,
+    }
     return render(request, "karma/inbox.html", ctx)
+
+
+@login_required
+def inbox_badge(request):
+    return render(request, "karma/_badge.html", {"inbox_count": inbox_count_for(request.user)})
+
+
+def _thread_for(request, pk):
+    thread = get_object_or_404(Thread.objects.select_related("share__food_item", "share__owner__profile"), pk=pk)
+    if not thread.members.filter(user=request.user).exists():
+        raise Http404
+    return thread
+
+
+@login_required
+def thread(request, pk):
+    thread = _thread_for(request, pk)
+    services.mark_thread_read(thread, request.user)
+    ctx = {
+        "thread": thread,
+        "share": thread.share,
+        "other": thread.other_member(request.user),
+        "msgs": thread.messages.select_related("sender__profile"),
+        "quick_replies": QUICK_REPLIES,
+    }
+    return render(request, "karma/thread.html", ctx)
+
+
+@login_required
+def thread_messages(request, pk):
+    thread = _thread_for(request, pk)
+    services.mark_thread_read(thread, request.user)
+    ctx = {"thread": thread, "msgs": thread.messages.select_related("sender__profile")}
+    return render(request, "karma/_messages.html", ctx)
+
+
+@login_required
+@require_POST
+def thread_post(request, pk):
+    thread = _thread_for(request, pk)
+    try:
+        services.post_message(thread, request.user, request.POST.get("body", ""))
+    except services.ShareError as exc:
+        if getattr(request, "htmx", False):
+            return HttpResponse(status=204)
+        messages.error(request, str(exc))
+    if getattr(request, "htmx", False):
+        return thread_messages(request, pk)
+    return redirect("thread", pk=pk)
+
+
+# ---------------------------------------------------------------------------
+# Me, Karma, Promotions
+# ---------------------------------------------------------------------------
 
 
 @login_required
@@ -316,6 +537,34 @@ def karma(request):
         "taken_cost": -KarmaEvent.POINTS[KarmaEvent.Reason.SHARE_TAKEN],
     }
     return render(request, "karma/karma.html", ctx)
+
+
+@login_required
+def promotions(request):
+    score = KarmaEvent.score_for(request.user)
+    mine = UserCoupon.objects.filter(user=request.user).select_related("coupon")
+    held_ids = {uc.coupon_id for uc in mine}
+    available, locked = [], []
+    for c in Coupon.objects.filter(is_active=True):
+        if c.pk in held_ids:
+            continue
+        (available if c.min_karma <= score else locked).append(c)
+    ctx = {"score": score, "mine": mine, "available": available, "locked": locked}
+    return render(request, "karma/promotions.html", ctx)
+
+
+@login_required
+@require_POST
+def promotion_claim(request, pk):
+    coupon = get_object_or_404(Coupon, pk=pk, is_active=True)
+    if coupon.min_karma > KarmaEvent.score_for(request.user):
+        messages.error(request, f"You need {coupon.min_karma} Karma for that one.")
+    else:
+        _, created = UserCoupon.objects.get_or_create(
+            user=request.user, coupon=coupon, defaults={"reason": "Unlocked with Karma"}
+        )
+        messages.success(request, f"{coupon.grocer} coupon saved." if created else "You already have that coupon.")
+    return redirect("promotions")
 
 
 @login_required

@@ -1,6 +1,7 @@
 from django.urls import reverse
 
-from .models import Claim, KarmaEvent, Share
+from .models import Claim, KarmaEvent, Request, RequestOffer, Share
+from .services import unread_thread_count
 
 PRIMARY_NAV = [
     ("board", "Karma Board", "home"),
@@ -17,6 +18,9 @@ SECONDARY_NAV = [
     ("settings", "Settings", "gear"),
 ]
 
+# Pages that belong to a primary tab but have their own URL name.
+TAB_ALIASES = {"thread": "inbox", "request_detail": "inbox", "share_gone": "board", "karma": "me"}
+
 
 def _items(entries, active):
     return [
@@ -25,18 +29,27 @@ def _items(entries, active):
     ]
 
 
+def inbox_count_for(user) -> int:
+    """Things waiting on the user: claims on their shares, offers on their requests, unread threads."""
+    claims = Claim.objects.filter(
+        share__owner=user, share__status=Share.Status.OPEN, status=Claim.Status.PENDING
+    ).count()
+    offers = RequestOffer.objects.filter(
+        request__requester=user, request__status=Request.Status.OPEN, status=RequestOffer.Status.PENDING
+    ).count()
+    return claims + offers + unread_thread_count(user)
+
+
 def nav(request):
     if not request.user.is_authenticated:
         return {}
     match = request.resolver_match
     active = match.url_name if match else ""
+    active = TAB_ALIASES.get(active, active)
     user = request.user
-    inbox_count = Claim.objects.filter(
-        share__owner=user, share__status=Share.Status.OPEN, status=Claim.Status.PENDING
-    ).count()
     return {
         "primary_nav": _items(PRIMARY_NAV, active),
         "secondary_nav": _items(SECONDARY_NAV, active),
         "karma_score": KarmaEvent.score_for(user),
-        "inbox_count": inbox_count,
+        "inbox_count": inbox_count_for(user),
     }

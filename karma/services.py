@@ -1,15 +1,36 @@
-"""State transitions for shares and claims. Views call these; tests cover them."""
+"""State transitions for shares, claims, requests, offers, threads and coupons.
+Views call these; tests cover them."""
 
 from __future__ import annotations
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
-from .models import Claim, KarmaEvent, Share
+from .models import (
+    Claim,
+    Coupon,
+    CupboardItem,
+    FoodItem,
+    Friendship,
+    KarmaEvent,
+    Message,
+    Request,
+    RequestOffer,
+    Share,
+    Thread,
+    ThreadMember,
+    UserCoupon,
+)
 
 
 class ShareError(Exception):
     """Raised for an action the current state does not allow."""
+
+
+# ---------------------------------------------------------------------------
+# Shares and claims
+# ---------------------------------------------------------------------------
 
 
 def claim_share(share: Share, user) -> Claim:
@@ -27,18 +48,23 @@ def withdraw_claim(share: Share, user) -> None:
     claim = share.claim_by(user)
     if claim is None:
         raise ShareError("You haven't asked for this item.")
-    if claim.status == Claim.Status.ACCEPTED:
-        # Giving back an accepted item reopens the share.
-        with transaction.atomic():
-            claim.status = Claim.Status.WITHDRAWN
-            claim.decided_at = timezone.now()
-            claim.save(update_fields=["status", "decided_at"])
+    now = timezone.now()
+    with transaction.atomic():
+        was_accepted = claim.status == Claim.Status.ACCEPTED
+        claim.status = Claim.Status.WITHDRAWN
+        claim.decided_at = now
+        claim.save(update_fields=["status", "decided_at"])
+        if was_accepted:
+            # Giving back an accepted item reopens the share.
             share.status = Share.Status.OPEN
             share.save(update_fields=["status"])
-        return
-    claim.status = Claim.Status.WITHDRAWN
-    claim.decided_at = timezone.now()
-    claim.save(update_fields=["status", "decided_at"])
+
+
+def open_thread(share: Share, *users) -> Thread:
+    thread, _ = Thread.objects.get_or_create(share=share)
+    for user in users:
+        ThreadMember.objects.get_or_create(thread=thread, user=user)
+    return thread
 
 
 @transaction.atomic
@@ -57,6 +83,7 @@ def accept_claim(claim: Claim, by_user) -> None:
     )
     share.status = Share.Status.CLAIMED
     share.save(update_fields=["status"])
+    open_thread(share, share.owner, claim.claimant)
 
 
 def decline_claim(claim: Claim, by_user) -> None:
@@ -82,11 +109,14 @@ def complete_share(share: Share, by_user) -> list[KarmaEvent]:
     share.save(update_fields=["status", "completed_at"])
     if share.cupboard_item_id:
         share.cupboard_item.delete()
-    events = [
-        KarmaEvent.award(share.owner, KarmaEvent.Reason.SHARE_GIVEN, share=share),
+    giver_reason = KarmaEvent.Reason.SHARE_GIVEN
+    if share.request_id:
+        giver_reason = KarmaEvent.Reason.REQUEST_FULFILLED
+        Request.objects.filter(pk=share.request_id).update(status=Request.Status.FULFILLED)
+    return [
+        KarmaEvent.award(share.owner, giver_reason, share=share),
         KarmaEvent.award(claim.claimant, KarmaEvent.Reason.SHARE_TAKEN, share=share),
     ]
-    return events
 
 
 def cancel_share(share: Share, by_user) -> None:
@@ -95,8 +125,184 @@ def cancel_share(share: Share, by_user) -> None:
     if not share.is_active:
         raise ShareError("This share is already closed.")
     now = timezone.now()
-    share.claims.filter(status__in=[Claim.Status.PENDING, Claim.Status.ACCEPTED]).update(
-        status=Claim.Status.DECLINED, decided_at=now
+    with transaction.atomic():
+        share.claims.filter(status__in=[Claim.Status.PENDING, Claim.Status.ACCEPTED]).update(
+            status=Claim.Status.DECLINED, decided_at=now
+        )
+        share.status = Share.Status.CANCELLED
+        share.save(update_fields=["status"])
+        if share.request_id:
+            # The requester is back to waiting for someone else.
+            Request.objects.filter(pk=share.request_id, status=Request.Status.MATCHED).update(
+                status=Request.Status.OPEN
+            )
+
+
+# ---------------------------------------------------------------------------
+# Requests and offers
+# ---------------------------------------------------------------------------
+
+
+def create_request(user, food_name: str, quantity: str = "", note: str = "", visibility=None) -> Request:
+    food = FoodItem.get_or_create_by_name(food_name)
+    return Request.objects.create(
+        requester=user,
+        food_item=food,
+        quantity=quantity.strip(),
+        note=note.strip(),
+        visibility=visibility or Share.Visibility.NEIGHBOURHOOD,
     )
-    share.status = Share.Status.CANCELLED
-    share.save(update_fields=["status"])
+
+
+def offer_on_request(request: Request, user) -> RequestOffer:
+    if request.requester_id == user.pk:
+        raise ShareError("That's your own request.")
+    if not request.is_open:
+        raise ShareError("This request is no longer open.")
+    if request.offer_by(user):
+        raise ShareError("You already offered.")
+    offer = RequestOffer.objects.create(request=request, offerer=user)
+    # "Add as you go": offering implies you have it, so it joins your Cupboard.
+    if user.profile.add_as_you_go:
+        CupboardItem.objects.get_or_create(owner=user, food_item=request.food_item)
+    return offer
+
+
+def withdraw_offer(request: Request, user) -> None:
+    offer = request.offer_by(user)
+    if offer is None or offer.status != RequestOffer.Status.PENDING:
+        raise ShareError("There's no pending offer to withdraw.")
+    offer.status = RequestOffer.Status.WITHDRAWN
+    offer.decided_at = timezone.now()
+    offer.save(update_fields=["status", "decided_at"])
+
+
+@transaction.atomic
+def accept_offer(offer: RequestOffer, by_user) -> Share:
+    """Turn an accepted offer into a confirmed share so the usual hand-off applies."""
+    request = offer.request
+    if request.requester_id != by_user.pk:
+        raise ShareError("Only the requester can accept an offer.")
+    if not request.is_open or offer.status != RequestOffer.Status.PENDING:
+        raise ShareError("That offer can't be accepted any more.")
+    now = timezone.now()
+    offer.status = RequestOffer.Status.ACCEPTED
+    offer.decided_at = now
+    offer.save(update_fields=["status", "decided_at"])
+    request.offers.filter(status=RequestOffer.Status.PENDING).exclude(pk=offer.pk).update(
+        status=RequestOffer.Status.DECLINED, decided_at=now
+    )
+    cupboard_item = CupboardItem.objects.filter(owner=offer.offerer, food_item=request.food_item).first()
+    share = Share.objects.create(
+        owner=offer.offerer,
+        cupboard_item=cupboard_item,
+        request=request,
+        food_item=request.food_item,
+        quantity=request.quantity,
+        expires_on=cupboard_item.expires_on if cupboard_item else None,
+        visibility=request.visibility,
+        status=Share.Status.CLAIMED,
+    )
+    Claim.objects.create(share=share, claimant=request.requester, status=Claim.Status.ACCEPTED, decided_at=now)
+    request.status = Request.Status.MATCHED
+    request.save(update_fields=["status"])
+    open_thread(share, offer.offerer, request.requester)
+    return share
+
+
+def decline_offer(offer: RequestOffer, by_user) -> None:
+    if offer.request.requester_id != by_user.pk:
+        raise ShareError("Only the requester can decline.")
+    if offer.status != RequestOffer.Status.PENDING:
+        raise ShareError("That offer has already been decided.")
+    offer.status = RequestOffer.Status.DECLINED
+    offer.decided_at = timezone.now()
+    offer.save(update_fields=["status", "decided_at"])
+
+
+def cancel_request(request: Request, by_user) -> None:
+    if request.requester_id != by_user.pk:
+        raise ShareError("Only the requester can cancel.")
+    if request.status not in (Request.Status.OPEN, Request.Status.MATCHED):
+        raise ShareError("This request is already closed.")
+    now = timezone.now()
+    with transaction.atomic():
+        request.offers.filter(status=RequestOffer.Status.PENDING).update(
+            status=RequestOffer.Status.DECLINED, decided_at=now
+        )
+        for share in request.shares.filter(status=Share.Status.CLAIMED):
+            share.claims.filter(status=Claim.Status.ACCEPTED).update(status=Claim.Status.WITHDRAWN, decided_at=now)
+            share.status = Share.Status.CANCELLED
+            share.save(update_fields=["status"])
+        request.status = Request.Status.CANCELLED
+        request.save(update_fields=["status"])
+
+
+# ---------------------------------------------------------------------------
+# Messages
+# ---------------------------------------------------------------------------
+
+
+def post_message(thread: Thread, sender, body: str) -> Message:
+    body = " ".join(body.split())
+    if not body:
+        raise ShareError("Say something first.")
+    if not thread.members.filter(user=sender).exists():
+        raise ShareError("You're not part of this conversation.")
+    message = Message.objects.create(thread=thread, sender=sender, body=body[:500])
+    thread.last_message_at = message.sent_at
+    thread.save(update_fields=["last_message_at"])
+    mark_thread_read(thread, sender)
+    return message
+
+
+def mark_thread_read(thread: Thread, user) -> None:
+    ThreadMember.objects.filter(thread=thread, user=user).update(last_read_at=timezone.now())
+
+
+def unread_thread_count(user) -> int:
+    return sum(1 for t in Thread.objects.filter(members__user=user) if t.unread_for(user))
+
+
+# ---------------------------------------------------------------------------
+# Fallbacks: alternatives first, then a coupon as a Karma perk
+# ---------------------------------------------------------------------------
+
+
+def alternatives_for(food_item: FoodItem, viewer, exclude_share: Share | None = None):
+    """Other open shares of the same food the viewer could take."""
+    qs = (
+        Share.objects.filter(status=Share.Status.OPEN, food_item=food_item)
+        .exclude(owner=viewer)
+        .select_related("owner__profile", "food_item")
+    )
+    if exclude_share:
+        qs = qs.exclude(pk=exclude_share.pk)
+    friend_ids = Friendship.friend_ids(viewer)
+    return [s for s in qs if s.visibility == Share.Visibility.NEIGHBOURHOOD or s.owner_id in friend_ids]
+
+
+def unlock_coupon(user, reason: str) -> UserCoupon | None:
+    """Give the user the best coupon their Karma unlocks that they do not already hold."""
+    score = KarmaEvent.score_for(user)
+    today = timezone.localdate()
+    held = set(UserCoupon.objects.filter(user=user).values_list("coupon_id", flat=True))
+    candidates = Coupon.objects.filter(is_active=True, min_karma__lte=score).filter(
+        Q(expires_on__isnull=True) | Q(expires_on__gte=today)
+    )
+    for coupon in candidates:
+        if coupon.pk not in held:
+            return UserCoupon.objects.create(user=user, coupon=coupon, reason=reason)
+    return None
+
+
+def coupon_for_request(request: Request) -> UserCoupon | None:
+    """Once per request: if nobody has offered, unlock a coupon for the requester."""
+    if request.coupon_checked:
+        return request.coupon
+    if request.offer_count or not request.is_open:
+        return None
+    request.coupon = unlock_coupon(request.requester, f"No one nearby had {request.title}")
+    request.coupon_checked = True
+    request.save(update_fields=["coupon", "coupon_checked"])
+    return request.coupon
