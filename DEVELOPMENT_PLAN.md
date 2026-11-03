@@ -296,10 +296,19 @@ a Report link that files a Report for the admin (item 13). A fifth demo user, To
 neighbour with a pending friend request to Sean. 46 tests pass. Food bank needs are
 illustrative until real partner data replaces them.
 
-### Phase 4: Polish for demo
+### Phase 4: Polish for demo — DONE 2026-11-03, public URL pending
 - Styling pass against the slides, empty states, error messages.
 - Tests for Karma rules and Share/Claim state transitions.
 - README with setup and a demo script.
+
+Outcome: the Me page carries an impact section (food kept out of the bin in pounds,
+meals, CO2e avoided, from constants in `karma/impact.py` that the pilot replaces) and a
+neighbourhood summary for the last 30 days with top givers (UI review item 16). Branded
+404 and 500 pages, a favicon, app icons and a web manifest so the app installs to a phone
+home screen. The server runs on Postgres 17 (`deploy/setup-postgres.sh`); SQLite remains
+the development default. `deploy/setup-tunnel.sh` installs cloudflared and wires a public
+hostname into the settings; it needs a hostname on a Cloudflare-managed domain and a
+tunnel token from the dashboard. 48 tests pass. README has a four-minute demo script.
 - Deploy to Sean's Debian machine (decided 2026-11-03): Postgres, gunicorn and Caddy, exposed over HTTPS with Tailscale Funnel or a Cloudflare Tunnel so the demo can be shown from a phone. The same box hosts the closed pilot afterwards. Development stays on the Windows machine.
 - Pulled forward and DONE (2026-11-03): the first LAN-only deployment is live at http://192.168.4.111:8000/ on the Debian 13 box "nomad". Gunicorn runs under systemd as the `karmacopia` service user from `/opt/karmacopia/app`, with SQLite and media under `/opt/karmacopia/data`, WhiteNoise for static files, and ufw allowing 8000 from 192.168.4.0/24 only. The server clones the private repo with its own read-only deploy key. Demo data is seeded and the demo user `sean` is a Django admin there. Everything is scripted under `deploy/`: `setup-server.sh` (root, idempotent) for first install, `deploy.sh` (as the service user) for updates. The sudo user for the box is `karmadev`, reached from the Windows machine as `ssh karmacopia`.
 
