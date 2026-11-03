@@ -1,0 +1,44 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Karmacopia{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+</head>
+<body>
+  <input type="checkbox" id="nav-toggle" aria-hidden="true">
+
+  <aside class="drawer" aria-label="Main navigation">
+    <div class="drawer-header">
+      <div class="wordmark">Karmacopia</div>
+    </div>
+    <nav>
+      {% for item in nav_items %}
+        <a href="{{ item.url }}" class="{% if item.active %}active{% endif %}">
+          <span class="icon">{{ item.icon }}</span>{{ item.label }}
+        </a>
+      {% endfor %}
+      <span class="spacer"></span>
+      <a href="{% url 'settings' %}"><span class="icon">&#9881;</span>Settings</a>
+    </nav>
+  </aside>
+  <label for="nav-toggle" class="scrim" aria-label="Close navigation"></label>
+
+  <header class="appbar">
+    <label for="nav-toggle" class="menu-btn" aria-label="Open navigation"><span></span></label>
+    <h1>{% block heading %}Karmacopia{% endblock %}</h1>
+    <div class="karma-badge" title="Your Karma score">
+      <img class="avatar" src="{% static 'img/avatar-default.png' %}" alt="">
+      <span class="score">{{ karma_score|default:"0" }}</span>
+    </div>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  {% block fab %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,242 @@
+/* Karmacopia base styles. Mobile-first, modelled on the UI v0.2 mockups. */
+
+@font-face {
+  font-family: "Roboto";
+  src: url("../fonts/Roboto-Light.ttf") format("truetype");
+  font-weight: 300;
+}
+@font-face {
+  font-family: "Roboto";
+  src: url("../fonts/Roboto-Regular.ttf") format("truetype");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Roboto";
+  src: url("../fonts/Roboto-Medium.ttf") format("truetype");
+  font-weight: 500;
+}
+@font-face {
+  font-family: "Roboto";
+  src: url("../fonts/Roboto-Bold.ttf") format("truetype");
+  font-weight: 700;
+}
+
+:root {
+  --kc-blue: #2a6db0;
+  --kc-blue-light: #5b9bd5;
+  --kc-blue-pale: #9ecbf5;
+  --kc-bg: #eeeeee;
+  --kc-card: #ffffff;
+  --kc-text: #212121;
+  --kc-text-muted: #616161;
+  --kc-text-on-blue: #ffffff;
+  --kc-danger: #e53935;
+  --kc-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  --kc-appbar-h: 64px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: "Roboto", system-ui, sans-serif;
+  background: var(--kc-bg);
+  color: var(--kc-text);
+  min-height: 100%;
+}
+
+a { color: var(--kc-blue); text-decoration: none; }
+
+/* App bar */
+.appbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--kc-appbar-h);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  background: var(--kc-blue);
+  color: var(--kc-text-on-blue);
+  box-shadow: var(--kc-shadow);
+}
+.appbar h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 400;
+}
+.appbar .menu-btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.appbar .menu-btn span {
+  display: block;
+  width: 22px;
+  height: 3px;
+  background: currentColor;
+  box-shadow: 0 7px 0 currentColor, 0 -7px 0 currentColor;
+}
+
+/* Avatar + karma score cluster (top right in every mockup) */
+.karma-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  position: relative;
+}
+.karma-badge .avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid #1b1b1b;
+  object-fit: cover;
+  background: #ccc;
+}
+.karma-badge .score {
+  font-weight: 700;
+  font-style: italic;
+  font-size: 20px;
+  margin-top: -6px;
+  text-shadow: 1px 1px 0 #1b1b1b;
+}
+.karma-badge .count {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--kc-danger);
+  color: #fff;
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+}
+
+/* Side nav drawer, toggled by a hidden checkbox so it works without JS */
+#nav-toggle { display: none; }
+.drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 280px;
+  max-width: 85vw;
+  background: var(--kc-card);
+  box-shadow: var(--kc-shadow);
+  transform: translateX(-100%);
+  transition: transform 0.2s ease;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+}
+.drawer-header {
+  padding: 24px 16px 16px;
+  background: var(--kc-blue-light) url("../img/paisley.jpg") center / cover;
+  color: #fff;
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.drawer-header .wordmark {
+  font-size: 30px;
+  font-weight: 700;
+  font-style: italic;
+  text-shadow: 2px 2px 0 #1b1b1b;
+}
+.drawer nav a {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 20px;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--kc-text-muted);
+}
+.drawer nav a.active,
+.drawer nav a:hover { background: #f1f1f1; color: var(--kc-text); }
+.drawer nav a .icon { width: 24px; text-align: center; opacity: 0.7; }
+.drawer nav .spacer { flex: 1; }
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  z-index: 30;
+}
+#nav-toggle:checked ~ .drawer { transform: translateX(0); }
+#nav-toggle:checked ~ .scrim { opacity: 1; pointer-events: auto; }
+
+/* Content */
+main {
+  padding: 16px;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+/* Tile grid used by Karma Board and Cupboard */
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+@media (min-width: 600px) { .tile-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 900px) { .tile-grid { grid-template-columns: repeat(4, 1fr); } }
+.tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  background: #ddd center / cover no-repeat;
+  box-shadow: var(--kc-shadow);
+  overflow: hidden;
+  color: #fff;
+  display: flex;
+  align-items: flex-end;
+}
+.tile .label {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 17px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
+}
+
+/* Empty state */
+.empty {
+  text-align: center;
+  color: var(--kc-text-muted);
+  padding: 48px 16px;
+}
+.empty h2 { font-weight: 400; margin-bottom: 8px; }
+
+/* Floating action button */
+.fab {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--kc-blue-pale);
+  color: var(--kc-text);
+  font-size: 30px;
+  box-shadow: var(--kc-shadow);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  z-index: 10;
+}
