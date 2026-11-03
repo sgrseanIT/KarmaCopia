@@ -1,7 +1,8 @@
 # Karmacopia web app
 
 Proof-of-concept web app for Karmacopia, a community food-sharing platform.
-The full plan is in `../DEVELOPMENT_PLAN.md`.
+The full plan is in `DEVELOPMENT_PLAN.md`. The original concept material (pitch deck,
+UI mockups, notes) lives outside this repo in OneDrive.
 
 ## Stack
 
