@@ -46,14 +46,23 @@ cd "$APP_DIR"
 echo "-- syncing dependencies"
 uv sync --frozen -q
 
-if [ ! -f "$ENV_FILE" ]; then
+# (Re)write the env file if it is missing or cannot be sourced. Values are single-quoted
+# because the generated secret key contains shell-special characters.
+if ! ( set -a; . "$ENV_FILE" ) >/dev/null 2>&1; then
   echo "-- writing $ENV_FILE"
   secret=$(uv run python -c "from django.core.management.utils import get_random_secret_key as k; print(k())")
   host_ip=$(hostname -I | awk '{print $1}')
-  sed -e "s|^DJANGO_SECRET_KEY=.*|DJANGO_SECRET_KEY=$secret|" \
-      -e "s|^DJANGO_ALLOWED_HOSTS=.*|DJANGO_ALLOWED_HOSTS=$host_ip,localhost,127.0.0.1|" \
-      -e "s|^DJANGO_CSRF_TRUSTED_ORIGINS=.*|DJANGO_CSRF_TRUSTED_ORIGINS=http://$host_ip:8000|" \
-      deploy/karmacopia.env.example > "$ENV_FILE"
+  cat > "$ENV_FILE" <<EOF
+DJANGO_SECRET_KEY='$secret'
+DJANGO_DEBUG=0
+DJANGO_ALLOWED_HOSTS='$host_ip,localhost,127.0.0.1'
+DJANGO_CSRF_TRUSTED_ORIGINS='http://$host_ip:8000'
+DJANGO_HTTPS=0
+DJANGO_SERVE_MEDIA=1
+DJANGO_SQLITE_PATH=$APP_HOME/data/db.sqlite3
+DJANGO_MEDIA_ROOT=$APP_HOME/data/media
+DJANGO_LOG_LEVEL=INFO
+EOF
   chmod 600 "$ENV_FILE"
 fi
 set -a; . "$ENV_FILE"; set +a
