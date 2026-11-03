@@ -12,6 +12,7 @@ urlpatterns = [
         name="login",
     ),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("demo/<slug:username>/", views.demo_login, name="demo_login"),
     path("setup/", views.setup, name="setup"),
     path("board/", views.board, name="board"),
     path("shares/new/", views.share_create, name="share_create"),

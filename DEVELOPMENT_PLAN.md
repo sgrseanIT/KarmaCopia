@@ -361,4 +361,5 @@ version of the real product rather than a throwaway. Concretely:
   - Moderation, abuse and spam handling for a user-generated board.
   - Account recovery, email delivery, terms of service and a privacy policy.
   - Payments and tax handling if sellers transact in-app.
-- Refresh the competition slide before the pitch. The 2017 comparison (Copia, Josephine, Olio) is nine years old; at minimum re-check Olio's US presence and Too Good To Go, and confirm which of the three still exist in the form described.
+- Pitch deck refreshed 2026-11-03: a 14-slide first-touch deck at https://claude.ai/artifact/CHFvCrkQo5dgDLvpfcsx9M with current competitor and food-waste figures, a post-money SAFE ask, and product screenshots. The pressure-test notes and pre-meeting checklist are in `docs/pitch-review-2026.md`.
+- Refresh the competition slide before the pitch (done in the 2026 deck). The 2017 comparison (Copia, Josephine, Olio) is nine years old; at minimum re-check Olio's US presence and Too Good To Go, and confirm which of the three still exist in the form described.

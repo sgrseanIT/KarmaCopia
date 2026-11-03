@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -88,10 +89,33 @@ class Viewer:
 # ---------------------------------------------------------------------------
 
 
+DEMO_USERNAMES = ["sean", "diana", "james", "jessica"]
+
+
+def _demo_users():
+    if not settings.DEMO_LOGIN:
+        return []
+    from django.contrib.auth import get_user_model
+
+    users = get_user_model().objects.filter(username__in=DEMO_USERNAMES).select_related("profile")
+    return sorted(users, key=lambda u: DEMO_USERNAMES.index(u.username))
+
+
 def splash(request):
     if request.user.is_authenticated:
         return redirect("board")
-    return render(request, "karma/splash.html")
+    return render(request, "karma/splash.html", {"demo_users": _demo_users()})
+
+
+def demo_login(request, username):
+    """Sign in as one of the seeded demo users without a password (DEMO_LOGIN only)."""
+    if not settings.DEMO_LOGIN or username not in DEMO_USERNAMES:
+        raise Http404
+    from django.contrib.auth import get_user_model
+
+    user = get_object_or_404(get_user_model(), username=username)
+    login(request, user)
+    return redirect(_next_url(request))
 
 
 def signup(request):

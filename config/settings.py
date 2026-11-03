@@ -43,6 +43,10 @@ ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1')
 
 CSRF_TRUSTED_ORIGINS = env_list('DJANGO_CSRF_TRUSTED_ORIGINS')
 
+# One-tap "try the demo as Sean" buttons on the splash page. On by default in
+# development; set DJANGO_DEMO_LOGIN=1 on a demo server, never on a real one.
+DEMO_LOGIN = env_bool('DJANGO_DEMO_LOGIN', DEBUG)
+
 # Serve uploaded media from Django itself. Fine for the LAN demo; a reverse proxy
 # takes this over when the app gets a public URL.
 SERVE_MEDIA = env_bool('DJANGO_SERVE_MEDIA', True)

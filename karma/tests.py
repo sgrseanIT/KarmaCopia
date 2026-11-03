@@ -214,6 +214,20 @@ def test_board_sorted_expiring_first_and_filters(client):
 
 
 @pytest.mark.django_db
+def test_demo_login_only_when_enabled(client, settings):
+    make_user("sean")
+    settings.DEMO_LOGIN = True
+    resp = client.get(reverse("demo_login", args=["sean"]) + "?next=/board/")
+    assert resp.status_code == 302 and resp["Location"] == "/board/"
+    assert client.get(reverse("board")).status_code == 200
+    assert client.get(reverse("demo_login", args=["nobody"])).status_code == 404
+    client.logout()
+    settings.DEMO_LOGIN = False
+    assert client.get(reverse("demo_login", args=["sean"])).status_code == 404
+    assert b"try the demo" not in client.get(reverse("splash")).content
+
+
+@pytest.mark.django_db
 def test_anonymous_sees_splash_and_is_redirected_from_app(client):
     assert client.get(reverse("splash")).status_code == 200
     resp = client.get(reverse("board"))

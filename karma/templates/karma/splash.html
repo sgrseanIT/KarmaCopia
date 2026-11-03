@@ -11,5 +11,18 @@
       <a class="btn btn-light" href="{% url 'signup' %}">Sign up</a>
       <a class="btn btn-outline" href="{% url 'login' %}">Log in</a>
     </div>
+    {% if demo_users %}
+      <div class="demo-users">
+        <p class="tagline small">Or try the demo as a neighbour</p>
+        <div class="demo-row">
+          {% for u in demo_users %}
+            <a class="demo-user" href="{% url 'demo_login' u.username %}">
+              <img class="avatar" src="{{ u.profile.avatar_url }}" alt="">
+              <span>{{ u.profile.display_name }}</span>
+            </a>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
   </div>
 {% endblock %}
