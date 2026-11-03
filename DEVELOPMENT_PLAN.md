@@ -274,6 +274,7 @@ Done when: the two-browser demo in section 2 steps 1 to 3 works, and every Phase
 - Tests for Karma rules and Share/Claim state transitions.
 - README with setup and a demo script.
 - Deploy to Sean's Debian machine (decided 2026-11-03): Postgres, gunicorn and Caddy, exposed over HTTPS with Tailscale Funnel or a Cloudflare Tunnel so the demo can be shown from a phone. The same box hosts the closed pilot afterwards. Development stays on the Windows machine.
+- Pulled forward (2026-11-03): a first LAN-only deployment goes up before Phase 2 so every later phase is demoable from a phone. Repo side is done: environment-driven settings, WhiteNoise, gunicorn, a systemd unit, an env example and a deploy script, all under `deploy/` with instructions in `deploy/README.md`. Server side waits on a sudo account on 192.168.4.111 with the deploy SSH key and ufw open on 22 and 8000.
 
 Each phase ends with a commit and a short demo. Phases 1 and 2 are the point of the PoC;
 3 and 4 can be trimmed if time is short.

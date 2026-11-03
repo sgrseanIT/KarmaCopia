@@ -4,5 +4,7 @@ __pycache__/
 *.sqlite3
 /media/
 .env
+*.env
+!deploy/*.env.example
 .pytest_cache/
 staticfiles/
