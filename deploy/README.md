@@ -67,9 +67,39 @@ sudo -iu karmacopia /opt/karmacopia/app/deploy/deploy.sh
 sudo journalctl -u karmacopia -f
 ```
 
-## Later: public URL
+## Scripts
 
-Install Caddy on 80/443 in front of gunicorn (or a Cloudflare Tunnel / Tailscale Funnel),
-add the public hostname to `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS`,
-set `DJANGO_HTTPS=1`, let Caddy serve `/opt/karmacopia/data/media` and set
-`DJANGO_SERVE_MEDIA=0`, then close port 8000 in ufw.
+| Script | Run as | Does |
+|---|---|---|
+| `setup-server.sh` | root | First install: service user, sudoers, ufw, clone, env, migrate, seed, systemd. Idempotent. |
+| `deploy.sh` | karmacopia | Update: pull, sync, migrate, collectstatic, restart. |
+| `reseed.sh` | karmacopia | Wipe and recreate the demo users and their data. |
+| `setup-postgres.sh` | root | Install Postgres, create the database and role, point the app at it, reseed. |
+| `setup-tunnel.sh` | root | Install cloudflared, connect the tunnel, add the public hostname to the app settings. |
+
+## Postgres
+
+```bash
+sudo bash /opt/karmacopia/app/deploy/setup-postgres.sh
+```
+
+Writes `DJANGO_DATABASE_URL` into the env file and reseeds. SQLite stays on disk but is
+no longer used. Media files are unaffected.
+
+## Public URL with a Cloudflare Tunnel
+
+1. In the Cloudflare dashboard: Zero Trust, Networks, Tunnels, Create a tunnel
+   (Cloudflared). Copy the token. Under Public Hostname add the hostname you want
+   (on a domain in that account) with service type HTTP and URL `localhost:8000`.
+2. On the server:
+
+```bash
+sudo bash /opt/karmacopia/app/deploy/setup-tunnel.sh demo.example.com <token>
+```
+
+That installs `cloudflared` as a service, adds the hostname to
+`DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS`, turns on secure cookies, and
+restarts the app. Cloudflare terminates HTTPS and talks to gunicorn on localhost, so
+nothing needs opening in ufw; the LAN rule for 8000 can be removed afterwards.
+Static files stay on WhiteNoise and media stays served by Django, which is fine at
+demo scale. The demo login flag should be on only on this box.

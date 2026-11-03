@@ -35,6 +35,25 @@ Creates users `sean`, `diana`, `james`, `jessica` and a neighbour `tom` (passwor
 Local Sellers, four Food Banks and grocer coupons. With `DJANGO_DEMO_LOGIN` on (the
 default in development) the splash page offers one-tap sign-in as any demo user.
 
+## Demo script (about four minutes)
+
+Open the app on a phone or at phone width. Use two browsers, or one and log out between
+users; the demo buttons on the splash page sign you in with one tap.
+
+1. **As Sean.** The Karma Board: items from neighbours sorted by what expires first,
+   the ask bar at the top, his score in the corner. Tap Diana's tomatoes, read the
+   trust facts, tap Take it. Note the toast and that the pickup spot is still hidden.
+2. **As Diana.** Inbox shows Sean's request with his Karma. Review, Accept. The thread
+   opens; send a quick reply. Mark as picked up: the +10 Karma toast fires and her
+   score rises. Tap the score to see the ledger and the rules.
+3. **As Jessica.** Type "swiss cheese" in the ask bar. Switch to Diana: the Inbox shows
+   the request under Neighbours need; tap I have some. Back as Jessica: Accept; the
+   thread opens.
+4. **As Sean.** Ask for "saffron". Nobody has it, so the request shows the Whole Foods
+   coupon his Karma unlocked. Open Promotions to see it saved.
+5. **Drawer.** Local Sellers and a storefront; Food Banks with needs and I donated
+   (+20 Karma); Karma Network with Tom's pending request; Me for the impact figures.
+
 ## Configuration
 
 Settings read from the environment with development defaults. See

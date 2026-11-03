@@ -611,3 +611,42 @@ def test_report_share(client):
     client.force_login(giver)
     resp = client.get(reverse("share_detail", args=[share.pk]))
     assert b"Report this item" not in resp.content
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: impact figures and error pages
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_impact_counts_and_estimates(client):
+    from karma import impact
+
+    giver, taker = make_user("giver"), make_user("taker")
+    share = make_share(giver)
+    services.accept_claim(services.claim_share(share, taker), giver)
+    services.complete_share(share, giver)
+    bank = FoodBank.objects.create(name="Bank", slug="bank", address="1 St")
+    services.record_donation(giver, bank)
+
+    mine = impact.for_user(giver)
+    assert (mine.given, mine.taken, mine.donations) == (1, 0, 1)
+    assert mine.pounds == impact.LB_PER_SHARE + impact.LB_PER_DONATION
+    assert mine.meals == round(mine.pounds * impact.MEALS_PER_LB)
+    theirs = impact.for_user(taker)
+    assert (theirs.given, theirs.taken) == (0, 1)
+    hood = impact.for_neighbourhood(30)
+    assert hood.given == 1 and hood.donations == 1
+    assert [g["owner__username"] for g in impact.top_givers()] == ["giver"]
+
+    client.force_login(giver)
+    resp = client.get(reverse("me"))
+    assert b"Your impact" in resp.content and b"Top givers" in resp.content
+
+
+@pytest.mark.django_db
+def test_branded_404_page(client):
+    client.force_login(make_user("me"))
+    resp = client.get("/no-such-page/")
+    assert resp.status_code == 404
+    assert b"Back to the Karma Board" in resp.content

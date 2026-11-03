@@ -376,5 +376,11 @@ body.splash main { padding: 0; }
 .stat .num { font-size: 28px; font-weight: 700; color: var(--kc-blue); }
 .stat .lbl { font-size: 13px; color: var(--kc-text-muted); }
 .logout { margin-top: 8px; }
+.impact-row { display: flex; gap: 12px; margin: 8px 0 10px; }
+.impact-stat { flex: 1; text-align: center; background: #e8f1fb; border-radius: 6px; padding: 12px 6px; }
+.impact-stat .num { font-size: 26px; font-weight: 700; color: var(--kc-blue); line-height: 1.1; }
+.impact-stat .lbl { font-size: 12px; color: var(--kc-text-muted); margin-top: 4px; }
+.impact.hood .impact-stat { background: #f1f8e9; }
+.impact.hood .impact-stat .num { color: var(--kc-ok); }
 .karma-hero { text-align: center; padding: 24px 0 20px; }
 .score-big { font-size: 64px; font-weight: 700; font-style: italic; color: var(--kc-blue); line-height: 1; }

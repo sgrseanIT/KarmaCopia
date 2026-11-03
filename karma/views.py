@@ -554,21 +554,30 @@ def thread_post(request, pk):
 
 @login_required
 def me(request):
+    from . import impact
+
     profile = request.user.profile
     form = ProfileForm(request.POST or None, request.FILES or None, instance=profile)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Profile saved.")
         return redirect("me")
+    mine = impact.for_user(request.user)
     stats = {
         "score": profile.karma_score,
-        "given": profile.completed_share_count,
-        "taken": Claim.objects.filter(
-            claimant=request.user, status=Claim.Status.ACCEPTED, share__status=Share.Status.COMPLETED
-        ).count(),
+        "given": mine.given,
+        "taken": mine.taken,
         "friends": len(Friendship.friend_ids(request.user)),
     }
-    return render(request, "karma/me.html", {"form": form, "profile": profile, "stats": stats})
+    ctx = {
+        "form": form,
+        "profile": profile,
+        "stats": stats,
+        "impact": mine,
+        "hood": impact.for_neighbourhood(30),
+        "top_givers": list(impact.top_givers(30)),
+    }
+    return render(request, "karma/me.html", ctx)
 
 
 @login_required

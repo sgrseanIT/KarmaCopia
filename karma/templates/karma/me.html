@@ -18,6 +18,35 @@
     <div class="stat"><div class="num">{{ stats.friends }}</div><div class="lbl">friends</div></div>
   </div>
 
+  <section class="card impact">
+    <h3>Your impact</h3>
+    {% if impact.rescues or impact.donations %}
+      <div class="impact-row">
+        <div class="impact-stat"><div class="num">{{ impact.pounds_label }} lb</div><div class="lbl">food kept out of the bin</div></div>
+        <div class="impact-stat"><div class="num">{{ impact.meals }}</div><div class="lbl">meal{{ impact.meals|pluralize }}</div></div>
+        <div class="impact-stat"><div class="num">{{ impact.co2e_lb }} lb</div><div class="lbl">CO&#8322;e avoided</div></div>
+      </div>
+      <p class="muted small">{{ impact.given }} shared, {{ impact.taken }} rescued{% if impact.requests_filled %}, {{ impact.requests_filled }} request{{ impact.requests_filled|pluralize }} filled{% endif %}{% if impact.donations %}, {{ impact.donations }} food bank drop-off{{ impact.donations|pluralize }}{% endif %}. Estimates; see below.</p>
+    {% else %}
+      <p class="muted">Share or rescue something and your impact shows up here.</p>
+    {% endif %}
+  </section>
+
+  <section class="card impact hood">
+    <h3>Your neighbourhood, last 30 days</h3>
+    <div class="impact-row">
+      <div class="impact-stat"><div class="num">{{ hood.given }}</div><div class="lbl">share{{ hood.given|pluralize }} completed</div></div>
+      <div class="impact-stat"><div class="num">{{ hood.pounds_label }} lb</div><div class="lbl">food rescued</div></div>
+      <div class="impact-stat"><div class="num">{{ hood.meals }}</div><div class="lbl">meal{{ hood.meals|pluralize }}</div></div>
+    </div>
+    {% if top_givers %}
+      <p class="small"><strong>Top givers:</strong>
+        {% for g in top_givers %}{{ g.owner__first_name|default:g.owner__username }} ({{ g.n }}){% if not forloop.last %}, {% endif %}{% endfor %}
+      </p>
+    {% endif %}
+    <p class="muted small">Estimates use 1.5 lb per shared item, 5 lb per food bank drop-off, 1.2 lb per meal (Feeding America) and about 3.3 lb of CO&#8322;e per lb of food kept out of landfill (ReFED). The pilot replaces these with measured weights.</p>
+  </section>
+
   <form method="post" enctype="multipart/form-data" class="card" novalidate>
     {% csrf_token %}
     {{ form.non_field_errors }}

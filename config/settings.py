@@ -159,9 +159,26 @@ STORAGES = {
 MEDIA_URL = 'media/'
 MEDIA_ROOT = Path(env('DJANGO_MEDIA_ROOT', BASE_DIR / 'media'))
 
-# Database: SQLite by default, path overridable so the production copy can live
-# outside the checkout.
+# Database: SQLite by default (path overridable), or Postgres when DJANGO_DATABASE_URL
+# is set, e.g. postgres://karmacopia:secret@127.0.0.1:5432/karmacopia
 DATABASES['default']['NAME'] = Path(env('DJANGO_SQLITE_PATH', BASE_DIR / 'db.sqlite3'))
+
+_db_url = env('DJANGO_DATABASE_URL')
+if _db_url:
+    from urllib.parse import unquote, urlsplit
+
+    _u = urlsplit(_db_url)
+    if _u.scheme not in ('postgres', 'postgresql'):
+        raise ValueError('DJANGO_DATABASE_URL must start with postgres://')
+    DATABASES['default'] = {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': _u.path.lstrip('/'),
+        'USER': unquote(_u.username or ''),
+        'PASSWORD': unquote(_u.password or ''),
+        'HOST': _u.hostname or '127.0.0.1',
+        'PORT': _u.port or 5432,
+        'CONN_MAX_AGE': 60,
+    }
 
 # Behind a proxy or on a LAN demo over plain HTTP these stay off; turn them on
 # once the app has HTTPS in front of it.
