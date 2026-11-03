@@ -274,7 +274,7 @@ Done when: the two-browser demo in section 2 steps 1 to 3 works, and every Phase
 - Tests for Karma rules and Share/Claim state transitions.
 - README with setup and a demo script.
 - Deploy to Sean's Debian machine (decided 2026-11-03): Postgres, gunicorn and Caddy, exposed over HTTPS with Tailscale Funnel or a Cloudflare Tunnel so the demo can be shown from a phone. The same box hosts the closed pilot afterwards. Development stays on the Windows machine.
-- Pulled forward (2026-11-03): a first LAN-only deployment goes up before Phase 2 so every later phase is demoable from a phone. Repo side is done: environment-driven settings, WhiteNoise, gunicorn, a systemd unit, an env example and a deploy script, all under `deploy/` with instructions in `deploy/README.md`. Server side waits on a sudo account on 192.168.4.111 with the deploy SSH key and ufw open on 22 and 8000.
+- Pulled forward and DONE (2026-11-03): the first LAN-only deployment is live at http://192.168.4.111:8000/ on the Debian 13 box "nomad". Gunicorn runs under systemd as the `karmacopia` service user from `/opt/karmacopia/app`, with SQLite and media under `/opt/karmacopia/data`, WhiteNoise for static files, and ufw allowing 8000 from 192.168.4.0/24 only. The server clones the private repo with its own read-only deploy key. Demo data is seeded and the demo user `sean` is a Django admin there. Everything is scripted under `deploy/`: `setup-server.sh` (root, idempotent) for first install, `deploy.sh` (as the service user) for updates. The sudo user for the box is `karmadev`, reached from the Windows machine as `ssh karmacopia`.
 
 Each phase ends with a commit and a short demo. Phases 1 and 2 are the point of the PoC;
 3 and 4 can be trimmed if time is short.
