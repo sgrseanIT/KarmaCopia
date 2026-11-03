@@ -1,3 +1,310 @@
-from django.db import models
+from __future__ import annotations
 
-# Create your models here.
+from datetime import date
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Sum
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+from django.templatetags.static import static
+from django.utils import timezone
+
+User = settings.AUTH_USER_MODEL
+
+
+# ---------------------------------------------------------------------------
+# People
+# ---------------------------------------------------------------------------
+
+
+class Profile(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
+    avatar = models.ImageField(upload_to="avatars/", blank=True)
+    zip_code = models.CharField(max_length=10, blank=True)
+    share_radius_mi = models.PositiveSmallIntegerField(default=5)
+    add_as_you_go = models.BooleanField(default=True)
+    setup_done = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"Profile<{self.user}>"
+
+    @property
+    def display_name(self) -> str:
+        return self.user.first_name or self.user.username
+
+    @property
+    def karma_score(self) -> int:
+        return KarmaEvent.score_for(self.user)
+
+    @property
+    def completed_share_count(self) -> int:
+        return Share.objects.filter(owner=self.user, status=Share.Status.COMPLETED).count()
+
+    @property
+    def avatar_url(self) -> str:
+        return self.avatar.url if self.avatar else static("img/avatar-default.png")
+
+
+@receiver(post_save, sender=settings.AUTH_USER_MODEL)
+def ensure_profile(sender, instance, created, **kwargs):
+    if created:
+        Profile.objects.get_or_create(user=instance)
+
+
+class Friendship(models.Model):
+    """Symmetric friendship. One row covers both directions."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="friendships")
+    friend = models.ForeignKey(User, on_delete=models.CASCADE, related_name="friend_of")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("user", "friend")]
+
+    @staticmethod
+    def friend_ids(user) -> set[int]:
+        a = Friendship.objects.filter(user=user).values_list("friend_id", flat=True)
+        b = Friendship.objects.filter(friend=user).values_list("user_id", flat=True)
+        return set(a) | set(b)
+
+    @staticmethod
+    def connect(user_a, user_b):
+        if user_a.pk == user_b.pk:
+            return
+        lo, hi = sorted([user_a, user_b], key=lambda u: u.pk)
+        Friendship.objects.get_or_create(user=lo, friend=hi)
+
+
+# ---------------------------------------------------------------------------
+# Food
+# ---------------------------------------------------------------------------
+
+
+class FoodItem(models.Model):
+    class Category(models.TextChoices):
+        PRODUCE = "produce", "Produce"
+        DAIRY = "dairy", "Dairy & eggs"
+        BAKERY = "bakery", "Bakery"
+        PANTRY = "pantry", "Pantry"
+        PREPARED = "prepared", "Prepared food"
+        OTHER = "other", "Other"
+
+    name = models.CharField(max_length=80, unique=True)
+    category = models.CharField(max_length=20, choices=Category.choices, default=Category.OTHER)
+    image = models.CharField(
+        max_length=200, blank=True, help_text="Path under static/, e.g. img/food/tomatoes.jpg"
+    )
+    is_common = models.BooleanField(default=False, help_text="Offered in the Setup checklist")
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def image_url(self) -> str:
+        return static(self.image or f"img/food/_{self.category}.jpg")
+
+    @classmethod
+    def get_or_create_by_name(cls, name: str, category: str | None = None) -> "FoodItem":
+        clean = " ".join(name.strip().split())
+        item = cls.objects.filter(name__iexact=clean).first()
+        if item:
+            return item
+        return cls.objects.create(name=clean.title(), category=category or cls.Category.OTHER)
+
+
+class CupboardItem(models.Model):
+    """Something the user has and is willing to share."""
+
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="cupboard")
+    food_item = models.ForeignKey(FoodItem, on_delete=models.PROTECT)
+    quantity = models.CharField(max_length=40, blank=True)
+    expires_on = models.DateField(null=True, blank=True)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["food_item__name"]
+
+    def __str__(self):
+        return f"{self.food_item} ({self.owner})"
+
+
+def relative_expiry(expires_on: date | None) -> str:
+    if expires_on is None:
+        return "no expiry"
+    days = (expires_on - timezone.localdate()).days
+    if days < 0:
+        return "expired"
+    if days == 0:
+        return "expires today"
+    if days == 1:
+        return "expires tomorrow"
+    return f"expires in {days} days"
+
+
+class Share(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        CLAIMED = "claimed", "Claimed"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class Visibility(models.TextChoices):
+        NEIGHBOURHOOD = "neighbourhood", "Neighbourhood"
+        FRIENDS = "friends", "Friends only"
+
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="shares")
+    cupboard_item = models.ForeignKey(
+        CupboardItem, null=True, blank=True, on_delete=models.SET_NULL, related_name="shares"
+    )
+    food_item = models.ForeignKey(FoodItem, on_delete=models.PROTECT)
+    quantity = models.CharField(max_length=40, blank=True)
+    photo = models.ImageField(upload_to="shares/", blank=True)
+    expires_on = models.DateField(null=True, blank=True)
+    pickup_window = models.CharField(max_length=80, blank=True)
+    pickup_spot = models.CharField(max_length=80, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    visibility = models.CharField(
+        max_length=20, choices=Visibility.choices, default=Visibility.NEIGHBOURHOOD
+    )
+    is_homemade = models.BooleanField(default=False)
+    is_opened = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.food_item} from {self.owner} [{self.status}]"
+
+    # Presentation helpers -------------------------------------------------
+
+    @property
+    def title(self) -> str:
+        return self.food_item.name
+
+    @property
+    def image_url(self) -> str:
+        return self.photo.url if self.photo else self.food_item.image_url
+
+    @property
+    def expiry_label(self) -> str:
+        return relative_expiry(self.expires_on)
+
+    @property
+    def days_left(self) -> int | None:
+        if self.expires_on is None:
+            return None
+        return (self.expires_on - timezone.localdate()).days
+
+    @property
+    def is_expiring_soon(self) -> bool:
+        return self.days_left is not None and self.days_left <= 2
+
+    @property
+    def is_open(self) -> bool:
+        return self.status == self.Status.OPEN
+
+    @property
+    def is_active(self) -> bool:
+        return self.status in (self.Status.OPEN, self.Status.CLAIMED)
+
+    @property
+    def accepted_claim(self) -> "Claim | None":
+        return self.claims.filter(status=Claim.Status.ACCEPTED).select_related("claimant").first()
+
+    @property
+    def pending_claims(self):
+        return self.claims.filter(status=Claim.Status.PENDING).select_related("claimant__profile")
+
+    @property
+    def interested_count(self) -> int:
+        return self.claims.filter(status=Claim.Status.PENDING).count()
+
+    def claim_by(self, user) -> "Claim | None":
+        return self.claims.filter(claimant=user).exclude(status=Claim.Status.WITHDRAWN).first()
+
+
+class Claim(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    share = models.ForeignKey(Share, on_delete=models.CASCADE, related_name="claims")
+    claimant = models.ForeignKey(User, on_delete=models.CASCADE, related_name="claims")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.claimant} wants {self.share.food_item} [{self.status}]"
+
+
+# ---------------------------------------------------------------------------
+# Karma
+# ---------------------------------------------------------------------------
+
+
+class KarmaEvent(models.Model):
+    """Append-only ledger. A user's score is the clamped sum of their deltas."""
+
+    class Reason(models.TextChoices):
+        SHARE_GIVEN = "share_given", "Shared food with someone"
+        SHARE_TAKEN = "share_taken", "Took food from someone"
+        REQUEST_FULFILLED = "request_fulfilled", "Fulfilled a request"
+        FOODBANK_DONATION = "foodbank_donation", "Donated to a food bank"
+        INVITE_ACCEPTED = "invite_accepted", "A friend you invited joined"
+        SEED = "seed", "Starting balance"
+
+    # Points per reason. SEED carries its own delta.
+    POINTS = {
+        Reason.SHARE_GIVEN: 10,
+        Reason.SHARE_TAKEN: -5,
+        Reason.REQUEST_FULFILLED: 15,
+        Reason.FOODBANK_DONATION: 20,
+        Reason.INVITE_ACCEPTED: 5,
+    }
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="karma_events")
+    delta = models.IntegerField()
+    reason = models.CharField(max_length=30, choices=Reason.choices)
+    share = models.ForeignKey(Share, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} {self.delta:+d} ({self.reason})"
+
+    @classmethod
+    def score_for(cls, user) -> int:
+        total = cls.objects.filter(user=user).aggregate(s=Sum("delta"))["s"] or 0
+        return max(total, 0)
+
+    @classmethod
+    def award(cls, user, reason: str, share: Share | None = None, delta: int | None = None):
+        """Record an event. Negative deltas never push the score below zero."""
+        if delta is None:
+            delta = cls.POINTS[reason]
+        if delta < 0:
+            delta = -min(-delta, cls.score_for(user))
+        return cls.objects.create(user=user, delta=delta, reason=reason, share=share)
+
+    @classmethod
+    def how_to_earn(cls):
+        return [
+            (label, cls.POINTS[value])
+            for value, label in cls.Reason.choices
+            if value in cls.POINTS and cls.POINTS[value] > 0
+        ]

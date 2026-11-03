@@ -1,0 +1,180 @@
+"""Create the demo neighbourhood: four users, their cupboards, open shares and Karma.
+
+Re-runnable. The four demo accounts are deleted and recreated each time; other users
+and the food catalog are left alone.
+"""
+
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from django.core.management.base import BaseCommand
+from django.utils import timezone
+
+from karma.models import Claim, CupboardItem, FoodItem, Friendship, KarmaEvent, Share
+from karma.services import accept_claim, claim_share, complete_share
+
+User = get_user_model()
+
+DEMO_PASSWORD = "karma1234"
+
+# username, first name, zip, avatar colour, target karma
+DEMO_USERS = [
+    ("sean", "Sean", "94501", (42, 109, 176), 281),
+    ("diana", "Diana", "94501", (233, 30, 99), 345),
+    ("james", "James", "94502", (0, 150, 136), 120),
+    ("jessica", "Jessica", "94501", (255, 152, 0), 210),
+]
+
+C = FoodItem.Category
+# name, category, image file under static/img/food (or "" for category fallback), common in Setup
+FOOD = [
+    ("Flour", C.PANTRY, "flour.jpg", True),
+    ("Sugar", C.PANTRY, "", True),
+    ("Brown Sugar", C.PANTRY, "brown-sugar.jpg", False),
+    ("Butter", C.DAIRY, "", True),
+    ("Eggs", C.DAIRY, "", True),
+    ("Milk", C.DAIRY, "", True),
+    ("Swiss Cheese", C.DAIRY, "", False),
+    ("Olive Oil", C.PANTRY, "", True),
+    ("Salt", C.PANTRY, "", True),
+    ("Pepper", C.PANTRY, "", True),
+    ("Hot Sauce", C.PANTRY, "", True),
+    ("Rice", C.PANTRY, "", True),
+    ("Pasta", C.PANTRY, "", True),
+    ("Mac & Cheese", C.PANTRY, "mac-and-cheese.jpg", False),
+    ("Onions", C.PRODUCE, "", True),
+    ("Garlic", C.PRODUCE, "", True),
+    ("Tomatoes", C.PRODUCE, "tomatoes.jpg", False),
+    ("Carrots", C.PRODUCE, "carrots.jpg", False),
+    ("Spinach", C.PRODUCE, "", False),
+    ("Mangos", C.PRODUCE, "mango.jpg", False),
+    ("Peppers", C.PRODUCE, "peppers.jpg", False),
+    ("Potatoes", C.PRODUCE, "potatoes.jpg", False),
+    ("Bread", C.BAKERY, "bread.jpg", True),
+    ("Cupcakes", C.BAKERY, "cupcakes.jpg", False),
+    ("Cookies", C.BAKERY, "cookies.jpg", False),
+    ("Pie", C.BAKERY, "pies.jpg", False),
+    ("Cake", C.BAKERY, "cake.jpg", False),
+    ("Donuts", C.BAKERY, "donuts.jpg", False),
+    ("Pickles", C.PREPARED, "pickles.jpg", False),
+]
+
+CUPBOARDS = {
+    "sean": ["Flour", "Sugar", "Olive Oil", "Salt", "Pepper", "Hot Sauce", "Spinach", "Eggs"],
+    "diana": ["Butter", "Milk", "Swiss Cheese", "Tomatoes", "Pickles", "Bread"],
+    "james": ["Garlic", "Onions", "Flour", "Rice", "Pasta", "Potatoes"],
+    "jessica": ["Mangos", "Cupcakes", "Cookies", "Sugar", "Peppers"],
+}
+
+# owner, food, quantity, days until expiry, kwargs
+SHARES = [
+    ("sean", "Spinach", "1 bag", 2, dict(pickup_spot="Porch cooler", pickup_window="Weekday evenings")),
+    ("diana", "Tomatoes", "3 tomatoes", 2, dict(pickup_spot="Front step", pickup_window="Any time after 5pm")),
+    ("james", "Garlic", "3 heads", 12, dict(pickup_spot="Apartment 2B lobby")),
+    ("jessica", "Mangos", "2 ripe", 3, dict(pickup_window="Weekends", note="Very ripe, eat soon")),
+    ("james", "Flour", "half a 5 lb bag", 90, dict(is_opened=True, pickup_spot="Apartment 2B lobby")),
+    ("diana", "Pickles", "1 jar", 30, dict(is_homemade=True, note="Dill, made in August")),
+    ("jessica", "Cupcakes", "6", 1, dict(is_homemade=True, note="Contains nuts", pickup_window="Today before 8pm")),
+    ("sean", "Eggs", "half a dozen", 9, dict(visibility=Share.Visibility.FRIENDS)),
+]
+
+
+def make_avatar(initial: str, rgb) -> bytes:
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    size = 160
+    im = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((0, 0, size - 1, size - 1), fill=rgb + (255,))
+    font_path = settings.BASE_DIR / "static" / "fonts" / "Roboto-Bold.ttf"
+    font = ImageFont.truetype(str(font_path), 84)
+    d.text((size / 2, size / 2 + 2), initial, font=font, fill="white", anchor="mm")
+    buf = BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+class Command(BaseCommand):
+    help = "Seed the demo neighbourhood (users sean, diana, james, jessica; password karma1234)."
+
+    def handle(self, *args, **options):
+        today = timezone.localdate()
+
+        # Food catalog: upsert so re-runs keep ids stable.
+        foods = {}
+        for name, category, image, common in FOOD:
+            item, _ = FoodItem.objects.update_or_create(
+                name=name,
+                defaults={
+                    "category": category,
+                    "image": f"img/food/{image}" if image else "",
+                    "is_common": common,
+                },
+            )
+            foods[name] = item
+
+        # Demo users: wipe and recreate.
+        User.objects.filter(username__in=[u[0] for u in DEMO_USERS]).delete()
+        users = {}
+        for username, first, zip_code, rgb, _target in DEMO_USERS:
+            user = User.objects.create_user(
+                username=username,
+                password=DEMO_PASSWORD,
+                email=f"{username}@example.com",
+                first_name=first,
+            )
+            profile = user.profile
+            profile.zip_code = zip_code
+            profile.setup_done = True
+            profile.avatar.save(f"{username}.png", ContentFile(make_avatar(first[0], rgb)), save=False)
+            profile.save()
+            users[username] = user
+
+        names = list(users)
+        for i, a in enumerate(names):
+            for b in names[i + 1 :]:
+                Friendship.connect(users[a], users[b])
+
+        for username, items in CUPBOARDS.items():
+            for food_name in items:
+                CupboardItem.objects.create(owner=users[username], food_item=foods[food_name])
+
+        # A little history so profiles are not empty: Diana gave Sean carrots last week.
+        past = Share.objects.create(
+            owner=users["diana"], food_item=foods["Carrots"], quantity="a bunch",
+            expires_on=today - timedelta(days=2),
+        )
+        claim = claim_share(past, users["sean"])
+        accept_claim(claim, users["diana"])
+        complete_share(past, users["diana"])
+
+        # Open shares that match the mockups.
+        for owner, food_name, qty, days, extra in SHARES:
+            cupboard_item = CupboardItem.objects.filter(owner=users[owner], food_item=foods[food_name]).first()
+            Share.objects.create(
+                owner=users[owner],
+                cupboard_item=cupboard_item,
+                food_item=foods[food_name],
+                quantity=qty,
+                expires_on=today + timedelta(days=days),
+                **extra,
+            )
+
+        # Jessica has already asked Sean for the spinach, so his inbox is not empty.
+        spinach = Share.objects.get(owner=users["sean"], food_item=foods["Spinach"], status=Share.Status.OPEN)
+        claim_share(spinach, users["jessica"])
+
+        # Top up Karma to the scores shown in the mockups.
+        for username, _first, _zip, _rgb, target in DEMO_USERS:
+            current = KarmaEvent.score_for(users[username])
+            if target - current:
+                KarmaEvent.award(users[username], KarmaEvent.Reason.SEED, delta=target - current)
+
+        self.stdout.write(self.style.SUCCESS(
+            f"Seeded {len(users)} demo users (password: {DEMO_PASSWORD}), "
+            f"{FoodItem.objects.count()} foods, {Share.objects.filter(status='open').count()} open shares."
+        ))

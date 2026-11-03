@@ -225,8 +225,15 @@ style. Each one says which phase picks it up.
 - Outcome: Python 3.12.10, uv 0.13.7, git 2.56 installed via winget. Django 6.1 project scaffolded, nav drawer and Karma Board placeholder verified at phone width, 8 smoke tests passing, first commit on `main`.
 - Later the same day the repo moved out of OneDrive to `C:\Users\seanc\dev\karmacopia` with GitHub as the backup, so the venv at `.venv` is no longer synced. The OneDrive folder keeps the concept material only.
 
-### Phase 1: Core loop (the real PoC)
+### Phase 1: Core loop (the real PoC) — DONE 2026-11-03
 Amended 2026-11-03 with the UI/UX review items marked Phase 1 in section 5a.
+
+Outcome: everything below is built and verified in the browser at phone and desktop width.
+27 tests cover the Karma rules, the share/claim state machine, board visibility and
+sorting, and the views. `uv run manage.py seed_demo` creates users sean, diana, james and
+jessica (password `karma1234`) with cupboards, eight open shares and a pending request,
+so the two-browser demo works on first run. The Inbox tab already lists incoming requests,
+hand-offs and outgoing claims; Phase 2 adds Requests and messaging to it.
 
 Backend:
 - Models + migrations for User/Profile, FoodItem, CupboardItem, Share, Claim, KarmaEvent.

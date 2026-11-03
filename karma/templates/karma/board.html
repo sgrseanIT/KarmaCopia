@@ -4,12 +4,33 @@
 {% block heading %}Karma Board{% endblock %}
 
 {% block content %}
-  <div class="empty">
-    <h2>Nothing on the board yet.</h2>
-    <p>When friends share surplus food it shows up here.</p>
+  <div class="chips" role="tablist" aria-label="Filter the board">
+    {% for f in filters %}
+      <a class="chip {% if f.active %}active{% endif %}" href="{% url 'board' %}{% if f.key != 'all' %}?f={{ f.key }}{% endif %}" role="tab" aria-selected="{{ f.active|yesno:'true,false' }}">{{ f.label }}</a>
+    {% endfor %}
   </div>
+
+  {% if shares %}
+    <div class="tile-grid">
+      {% for s in shares %}{% include "karma/_tile.html" with s=s %}{% endfor %}
+    </div>
+  {% else %}
+    <div class="empty">
+      {% if active_filter == "all" %}
+        <h2>Nothing on the board yet.</h2>
+        <p>Share something from your Cupboard, or invite a neighbour so there is more to go around.</p>
+        <a class="btn btn-primary" href="{% url 'share_create' %}" hx-get="{% url 'share_create' %}" hx-target="#modal">Share an item</a>
+        <a class="btn btn-outline-dark" href="{% url 'network' %}">Invite friends</a>
+      {% else %}
+        <h2>Nothing matches that filter.</h2>
+        <p><a href="{% url 'board' %}">Show everything</a></p>
+      {% endif %}
+    </div>
+  {% endif %}
 {% endblock %}
 
 {% block fab %}
-  <button class="fab" type="button" aria-label="Share an item">+</button>
+  <a class="fab" href="{% url 'share_create' %}" hx-get="{% url 'share_create' %}" hx-target="#modal" aria-label="Share an item" title="Share an item">
+    <svg class="icon"><use href="#i-plus"/></svg>
+  </a>
 {% endblock %}

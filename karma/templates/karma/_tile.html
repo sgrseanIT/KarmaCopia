@@ -1,0 +1,21 @@
+<a class="tile {% if s.is_expiring_soon %}urgent{% endif %}"
+   href="{% url 'share_detail' s.pk %}"
+   hx-get="{% url 'share_detail' s.pk %}" hx-target="#modal" hx-swap="innerHTML"
+   style="background-image:url('{{ s.image_url }}')"
+   aria-label="{{ s.title }} from {{ s.owner.profile.display_name }}, {{ s.expiry_label }}">
+  <div class="tile-top">
+    <span class="pills">
+      {% if s.is_mine %}<span class="pill pill-mine">Yours</span>{% endif %}
+      {% if s.is_expiring_soon %}<span class="pill pill-urgent">{{ s.expiry_label }}</span>{% endif %}
+    </span>
+    <img class="tile-avatar" src="{{ s.owner.profile.avatar_url }}" alt="" title="{{ s.owner.profile.display_name }}">
+  </div>
+  <div class="label">
+    <div class="name">{{ s.title }}</div>
+    <div class="meta">
+      {% if s.quantity %}<span>{{ s.quantity }}</span>{% endif %}
+      {% if not s.is_expiring_soon %}<span>{{ s.expiry_label }}</span>{% endif %}
+      {% if s.distance_label and not s.is_mine %}<span>{{ s.distance_label }}</span>{% endif %}
+    </div>
+  </div>
+</a>

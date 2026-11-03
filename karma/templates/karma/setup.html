@@ -1,0 +1,30 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Setup - Karmacopia{% endblock %}
+{% block body_class %}anon setup{% endblock %}
+
+{% block content %}
+  <div class="setup-wrap">
+    <h2>Setup</h2>
+    <p class="lead">Tick the foods you usually have and would share. You can change this any time.</p>
+    <form method="post">
+      {% csrf_token %}
+      <div class="checklist">
+        {% for cb in form.items %}
+          <label class="checkrow">
+            <span>{{ cb.choice_label }}</span>
+            {{ cb.tag }}
+          </label>
+        {% endfor %}
+      </div>
+      <label class="checkrow toggle">
+        <span>{{ form.add_as_you_go.label }}</span>
+        {{ form.add_as_you_go }}
+      </label>
+      <div class="setup-actions">
+        <a class="btn btn-text" href="{% url 'board' %}">Skip</a>
+        <button class="btn btn-light" type="submit">Done</button>
+      </div>
+    </form>
+  </div>
+{% endblock %}

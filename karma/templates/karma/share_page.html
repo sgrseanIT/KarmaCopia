@@ -1,0 +1,6 @@
+{% extends "karma/base.html" %}
+
+{% block title %}{{ share.title }} - Karmacopia{% endblock %}
+{% block heading %}Karma Board{% endblock %}
+{% block content %}<p class="muted"><a href="{{ next }}">Back to the board</a></p>{% endblock %}
+{% block modal %}{% include partial %}{% endblock %}

@@ -1,0 +1,19 @@
+<div class="modal-scrim" onclick="closeModal()"></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="cupboard-form-title">
+  <button class="modal-close" type="button" onclick="closeModal()" aria-label="Close">
+    <svg class="icon"><use href="#i-close"/></svg>
+  </button>
+  <div class="modal-body">
+    <h2 id="cupboard-form-title">Add to your Cupboard</h2>
+    <form method="post" action="{% url 'cupboard_add' %}" novalidate>
+      {% csrf_token %}
+      <div class="field">{{ form.food_name.label_tag }}{{ form.food_name }}{{ form.food_name.errors }}</div>
+      <div class="field">{{ form.quantity.label_tag }}{{ form.quantity }}</div>
+      <div class="field">{{ form.expires_on.label_tag }}{{ form.expires_on }}{{ form.expires_on.errors }}</div>
+      <div class="actions row">
+        <button class="btn btn-outline-dark" type="button" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" type="submit">Add</button>
+      </div>
+    </form>
+  </div>
+</div>

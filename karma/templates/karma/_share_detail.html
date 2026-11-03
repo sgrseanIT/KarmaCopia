@@ -1,0 +1,103 @@
+<div class="modal-scrim" onclick="closeModal()"></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="share-title">
+  <button class="modal-close" type="button" onclick="closeModal()" aria-label="Close">
+    <svg class="icon"><use href="#i-close"/></svg>
+  </button>
+
+  <div class="modal-photo" style="background-image:url('{{ share.image_url }}')">
+    {% if share.is_expiring_soon and share.is_active %}<span class="pill pill-urgent">{{ share.expiry_label }}</span>{% endif %}
+  </div>
+
+  <div class="modal-body">
+    <div class="owner-row">
+      <img class="avatar" src="{{ owner.avatar_url }}" alt="">
+      <div>
+        <div class="owner-name">{{ owner.display_name }}{% if share.is_mine %} (you){% endif %}</div>
+        <div class="muted small">Karma {{ owner.karma_score }} &middot; {{ owner.completed_share_count }} share{{ owner.completed_share_count|pluralize }} completed</div>
+      </div>
+    </div>
+
+    <h2 id="share-title">{{ share.title }}</h2>
+
+    <dl class="facts">
+      {% if share.quantity %}<dt>How much</dt><dd>{{ share.quantity }}</dd>{% endif %}
+      <dt>Freshness</dt><dd>{{ share.expiry_label|capfirst }}{% if share.expires_on %} ({{ share.expires_on|date:"D j M" }}){% endif %}</dd>
+      <dt>What it is</dt><dd>{% if share.is_homemade %}Homemade{% else %}Store packaged{% endif %}, {% if share.is_opened %}opened{% else %}sealed{% endif %}</dd>
+      <dt>Pickup</dt>
+      <dd>
+        {% if show_exact_pickup %}
+          {{ share.pickup_spot|default:"Ask in messages" }}{% if share.pickup_window %}, {{ share.pickup_window }}{% endif %}
+        {% else %}
+          {% if share.distance_label %}About {{ share.distance_label }} away.{% endif %}
+          Exact spot is shared once {{ owner.display_name }} confirms.
+          {% if share.pickup_window %}<br>{{ share.pickup_window }}{% endif %}
+        {% endif %}
+      </dd>
+      {% if share.note %}<dt>Note</dt><dd>{{ share.note }}</dd>{% endif %}
+      {% if share.visibility == "friends" %}<dt>Visible to</dt><dd>Friends only</dd>{% endif %}
+    </dl>
+
+    {# ---------------- state and actions ---------------- #}
+    {% if share.is_mine %}
+      {% if share.status == "open" %}
+        {% if pending_claims %}
+          <div class="status">{{ pending_claims|length }} {{ pending_claims|length|pluralize:"person wants,people want" }} this.</div>
+          <ul class="claim-list">
+            {% for c in pending_claims %}
+              <li>
+                <img class="avatar small" src="{{ c.claimant.profile.avatar_url }}" alt="">
+                <span class="grow">{{ c.claimant.profile.display_name }} <span class="muted small">Karma {{ c.claimant.profile.karma_score }}</span></span>
+                <form method="post" action="{% url 'share_action' share.pk 'decline' %}">{% csrf_token %}<input type="hidden" name="claim" value="{{ c.pk }}"><input type="hidden" name="next" value="{{ next }}"><button class="btn btn-text" type="submit">Decline</button></form>
+                <form method="post" action="{% url 'share_action' share.pk 'accept' %}">{% csrf_token %}<input type="hidden" name="claim" value="{{ c.pk }}"><input type="hidden" name="next" value="{{ next }}"><button class="btn btn-primary" type="submit">Accept</button></form>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="status">On the board. No one has asked yet.</div>
+        {% endif %}
+        <form method="post" action="{% url 'share_action' share.pk 'cancel' %}" class="actions">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-outline-dark btn-block" type="submit">Take it off the board</button></form>
+      {% elif share.status == "claimed" %}
+        <div class="status ok">Confirmed for {{ accepted.claimant.profile.display_name }}. Mark it picked up once they have it.</div>
+        <div class="actions">
+          <form method="post" action="{% url 'share_action' share.pk 'complete' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-primary btn-block" type="submit">Mark as picked up</button></form>
+          <form method="post" action="{% url 'share_action' share.pk 'cancel' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-text btn-block" type="submit">Cancel the share</button></form>
+        </div>
+      {% elif share.status == "completed" %}
+        <div class="status ok">Completed. Thanks for sharing.</div>
+      {% else %}
+        <div class="status">This share was cancelled.</div>
+      {% endif %}
+
+    {% elif my_claim %}
+      {% if my_claim.status == "pending" %}
+        <div class="status">Waiting for {{ owner.display_name }} to confirm.</div>
+        <form method="post" action="{% url 'share_action' share.pk 'leave' %}" class="actions">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-outline-dark btn-block" type="submit">Never mind, leave it</button></form>
+      {% elif my_claim.status == "accepted" and share.status == "claimed" %}
+        <div class="status ok">Confirmed. It's yours to pick up{% if share.pickup_window %} {{ share.pickup_window|lower }}{% endif %}.</div>
+        <div class="actions">
+          <form method="post" action="{% url 'share_action' share.pk 'complete' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-primary btn-block" type="submit">I picked it up</button></form>
+          <form method="post" action="{% url 'share_action' share.pk 'leave' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-text btn-block" type="submit">I can't make it, give it back</button></form>
+        </div>
+      {% elif my_claim.status == "accepted" and share.status == "completed" %}
+        <div class="status ok">Picked up. Enjoy.</div>
+      {% elif my_claim.status == "declined" %}
+        <div class="status">{{ owner.display_name }} gave this to someone else.</div>
+      {% endif %}
+
+    {% else %}
+      {% if share.status == "open" %}
+        {% if share.interested_count %}<div class="muted small">{{ share.interested_count }} other{{ share.interested_count|pluralize }} interested</div>{% endif %}
+        <div class="actions row">
+          <button class="btn btn-outline-dark" type="button" onclick="closeModal()">Leave it</button>
+          <form method="post" action="{% url 'share_action' share.pk 'take' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-primary" type="submit">Take it</button></form>
+        </div>
+      {% elif share.status == "claimed" %}
+        <div class="status">Someone else is picking this up.</div>
+      {% elif share.status == "completed" %}
+        <div class="status">This one found a home.</div>
+      {% else %}
+        <div class="status">No longer available.</div>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>

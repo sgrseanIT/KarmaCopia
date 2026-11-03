@@ -1,0 +1,41 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Karma - Karmacopia{% endblock %}
+{% block heading %}Karma{% endblock %}
+
+{% block content %}
+  <div class="karma-hero">
+    <div class="score-big">{{ score }}</div>
+    <div>Your Karma score</div>
+  </div>
+
+  <section class="card">
+    <h3>How to earn Karma</h3>
+    <ul class="rules">
+      {% for label, points in how_to_earn %}
+        <li><span>{{ label }}</span><strong>+{{ points }}</strong></li>
+      {% endfor %}
+      <li class="muted"><span>Taking food from someone</span><strong>-{{ taken_cost }}</strong></li>
+    </ul>
+    <p class="muted small">Your score never drops below zero. Higher Karma unlocks better Promotions.</p>
+  </section>
+
+  <section class="list-section">
+    <h3>History</h3>
+    {% if events %}
+      <ul class="list ledger">
+        {% for e in events %}
+          <li>
+            <div class="grow">
+              <div>{{ e.get_reason_display }}{% if e.share %} &middot; {{ e.share.food_item.name }}{% endif %}</div>
+              <div class="muted small">{{ e.created_at|date:"j M Y" }}</div>
+            </div>
+            <strong class="{% if e.delta < 0 %}neg{% else %}pos{% endif %}">{{ e.delta|stringformat:"+d" }}</strong>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No Karma yet. Share something from your Cupboard to get started.</p>
+    {% endif %}
+  </section>
+{% endblock %}

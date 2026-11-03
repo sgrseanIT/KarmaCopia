@@ -1,0 +1,32 @@
+<div class="modal-scrim" onclick="closeModal()"></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="share-form-title">
+  <button class="modal-close" type="button" onclick="closeModal()" aria-label="Close">
+    <svg class="icon"><use href="#i-close"/></svg>
+  </button>
+  <div class="modal-body">
+    <h2 id="share-form-title">Share an item</h2>
+    <form method="post" action="{% url 'share_create' %}" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      {% if cupboard_item %}<input type="hidden" name="cupboard_item" value="{{ cupboard_item.pk }}">{% endif %}
+      {{ form.non_field_errors }}
+      <div class="field">{{ form.food_name.label_tag }}{{ form.food_name }}{{ form.food_name.errors }}</div>
+      <div class="field">{{ form.quantity.label_tag }}{{ form.quantity }}{{ form.quantity.errors }}</div>
+      <div class="field">{{ form.expires_on.label_tag }}{{ form.expires_on }}{{ form.expires_on.errors }}</div>
+      <details class="more">
+        <summary>More: photo, pickup, visibility</summary>
+        <div class="field">{{ form.photo.label_tag }}{{ form.photo }}{{ form.photo.errors }}</div>
+        <div class="field">{{ form.pickup_window.label_tag }}{{ form.pickup_window }}</div>
+        <div class="field">{{ form.pickup_spot.label_tag }}{{ form.pickup_spot }}</div>
+        <div class="field">{{ form.note.label_tag }}{{ form.note }}</div>
+        <div class="field">{{ form.visibility.label_tag }}{{ form.visibility }}</div>
+        <label class="checkrow dark">{{ form.is_homemade }}<span>{{ form.is_homemade.label }}</span></label>
+        <label class="checkrow dark">{{ form.is_opened }}<span>{{ form.is_opened.label }}</span></label>
+      </details>
+      <div class="actions row">
+        <button class="btn btn-outline-dark" type="button" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" type="submit">Put it on the board</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -1,0 +1,36 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Me - Karmacopia{% endblock %}
+{% block heading %}Me{% endblock %}
+
+{% block content %}
+  <div class="profile-head">
+    <img class="avatar large" src="{{ profile.avatar_url }}" alt="">
+    <div>
+      <h2>{{ profile.display_name }}</h2>
+      <a class="muted" href="{% url 'karma' %}">Karma {{ stats.score }} &middot; how it works</a>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="num">{{ stats.given }}</div><div class="lbl">shared</div></div>
+    <div class="stat"><div class="num">{{ stats.taken }}</div><div class="lbl">rescued</div></div>
+    <div class="stat"><div class="num">{{ stats.friends }}</div><div class="lbl">friends</div></div>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" class="card" novalidate>
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="field">{{ form.first_name.label_tag }}{{ form.first_name }}{{ form.first_name.errors }}</div>
+    <div class="field">{{ form.avatar.label_tag }}{{ form.avatar }}</div>
+    <div class="field">{{ form.zip_code.label_tag }}{{ form.zip_code }}</div>
+    <div class="field">{{ form.share_radius_mi.label_tag }}{{ form.share_radius_mi }}</div>
+    <label class="checkrow dark">{{ form.add_as_you_go }}<span>{{ form.add_as_you_go.label }}</span></label>
+    <button class="btn btn-primary" type="submit">Save</button>
+  </form>
+
+  <form method="post" action="{% url 'logout' %}" class="logout">
+    {% csrf_token %}
+    <button class="btn btn-text" type="submit">Log out</button>
+  </form>
+{% endblock %}

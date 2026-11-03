@@ -1,0 +1,15 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Karmacopia{% endblock %}
+{% block body_class %}anon splash{% endblock %}
+
+{% block content %}
+  <div class="splash-wrap">
+    <div class="wordmark big">Karmacopia</div>
+    <p class="tagline">Bring community back to food.<br>Bring food back to the community.</p>
+    <div class="splash-actions">
+      <a class="btn btn-light" href="{% url 'signup' %}">Sign up</a>
+      <a class="btn btn-outline" href="{% url 'login' %}">Log in</a>
+    </div>
+  </div>
+{% endblock %}

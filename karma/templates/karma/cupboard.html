@@ -1,0 +1,43 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Cupboard - Karmacopia{% endblock %}
+{% block heading %}Cupboard{% endblock %}
+
+{% block content %}
+  <p class="lead muted">Things you have and are happy to share. Tap Share to put one on the board.</p>
+  {% if items %}
+    <div class="tile-grid">
+      {% for item in items %}
+        <div class="tile static" style="background-image:url('{{ item.food_item.image_url }}')">
+          <div class="tile-top">
+            {% if item.on_board %}<span class="pill pill-mine">On the board</span>{% endif %}
+          </div>
+          <div class="label">
+            <div class="name">{{ item.food_item.name }}</div>
+            <div class="meta">
+              {% if item.quantity %}<span>{{ item.quantity }}</span>{% endif %}
+              {% if item.expires_on %}<span>{{ item.expires_on|date:"j M" }}</span>{% endif %}
+            </div>
+            <div class="tile-actions">
+              {% if not item.on_board %}
+                <a class="btn btn-small btn-light" href="{% url 'share_create' %}?cupboard={{ item.pk }}" hx-get="{% url 'share_create' %}?cupboard={{ item.pk }}&next={% url 'cupboard' %}" hx-target="#modal">Share</a>
+              {% endif %}
+              <form method="post" action="{% url 'cupboard_remove' item.pk %}">{% csrf_token %}<button class="btn btn-small btn-ghost" type="submit">Remove</button></form>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty">
+      <h2>Your Cupboard is empty.</h2>
+      <p>Add the things you usually have around, or run <a href="{% url 'setup' %}">Setup</a> again.</p>
+    </div>
+  {% endif %}
+{% endblock %}
+
+{% block fab %}
+  <a class="fab" href="{% url 'cupboard_add' %}" hx-get="{% url 'cupboard_add' %}" hx-target="#modal" aria-label="Add to Cupboard" title="Add to Cupboard">
+    <svg class="icon"><use href="#i-plus"/></svg>
+  </a>
+{% endblock %}

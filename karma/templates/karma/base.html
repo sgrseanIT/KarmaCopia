@@ -7,7 +7,10 @@
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
 </head>
-<body>
+<body class="{% block body_class %}{% if user.is_authenticated %}app{% else %}anon{% endif %}{% endblock %}">
+{% include "karma/_icons.html" %}
+
+{% if user.is_authenticated %}
   <input type="checkbox" id="nav-toggle" aria-hidden="true">
 
   <aside class="drawer" aria-label="Main navigation">
@@ -15,13 +18,18 @@
       <div class="wordmark">Karmacopia</div>
     </div>
     <nav>
-      {% for item in nav_items %}
+      {% for item in primary_nav %}
         <a href="{{ item.url }}" class="{% if item.active %}active{% endif %}">
-          <span class="icon">{{ item.icon }}</span>{{ item.label }}
+          <svg class="icon"><use href="#i-{{ item.icon }}"/></svg>{{ item.label }}
+          {% if item.name == "inbox" and inbox_count %}<span class="count">{{ inbox_count }}</span>{% endif %}
         </a>
       {% endfor %}
-      <span class="spacer"></span>
-      <a href="{% url 'settings' %}"><span class="icon">&#9881;</span>Settings</a>
+      <hr>
+      {% for item in secondary_nav %}
+        <a href="{{ item.url }}" class="{% if item.active %}active{% endif %}">
+          <svg class="icon"><use href="#i-{{ item.icon }}"/></svg>{{ item.label }}
+        </a>
+      {% endfor %}
     </nav>
   </aside>
   <label for="nav-toggle" class="scrim" aria-label="Close navigation"></label>
@@ -29,16 +37,54 @@
   <header class="appbar">
     <label for="nav-toggle" class="menu-btn" aria-label="Open navigation"><span></span></label>
     <h1>{% block heading %}Karmacopia{% endblock %}</h1>
-    <div class="karma-badge" title="Your Karma score">
-      <img class="avatar" src="{% static 'img/avatar-default.png' %}" alt="">
-      <span class="score">{{ karma_score|default:"0" }}</span>
-    </div>
+    <a class="karma-badge" href="{% url 'karma' %}" title="Your Karma score. Tap to see how it works.">
+      <img class="avatar" src="{{ user.profile.avatar_url }}" alt="">
+      <span class="score">{{ karma_score }}</span>
+    </a>
   </header>
+{% endif %}
 
-  <main>
-    {% block content %}{% endblock %}
-  </main>
+<main>
+  {% block content %}{% endblock %}
+</main>
 
-  {% block fab %}{% endblock %}
+{% if user.is_authenticated %}
+  <nav class="tabbar" aria-label="Primary">
+    {% for item in primary_nav %}
+      <a href="{{ item.url }}" class="{% if item.active %}active{% endif %}">
+        <svg class="icon"><use href="#i-{{ item.icon }}"/></svg>
+        <span>{{ item.label }}</span>
+        {% if item.name == "inbox" and inbox_count %}<span class="count">{{ inbox_count }}</span>{% endif %}
+      </a>
+    {% endfor %}
+  </nav>
+{% endif %}
+
+{% block fab %}{% endblock %}
+
+<div id="modal">{% block modal %}{% endblock %}</div>
+
+{% if messages %}
+  <div class="toasts" aria-live="polite">
+    {% for m in messages %}<div class="toast {{ m.tags }}">{{ m }}</div>{% endfor %}
+  </div>
+{% endif %}
+
+<script>
+  function closeModal() {
+    var m = document.getElementById('modal');
+    m.innerHTML = '';
+    document.body.classList.remove('modal-open');
+  }
+  document.addEventListener('htmx:afterSwap', function (e) {
+    if (e.detail.target.id === 'modal') document.body.classList.add('modal-open');
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+  if (document.getElementById('modal').children.length) document.body.classList.add('modal-open');
+  setTimeout(function () {
+    var t = document.querySelector('.toasts');
+    if (t) t.classList.add('hide');
+  }, 4000);
+</script>
 </body>
 </html>

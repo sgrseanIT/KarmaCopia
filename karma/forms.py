@@ -1,0 +1,127 @@
+from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import UserCreationForm
+
+from .models import CupboardItem, FoodItem, Profile, Share
+
+User = get_user_model()
+
+
+class SignupForm(UserCreationForm):
+    first_name = forms.CharField(label="First name", max_length=40)
+    email = forms.EmailField()
+    zip_code = forms.CharField(label="Zip code", max_length=10, help_text="Used to find nearby shares.")
+
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ("first_name", "email", "username")
+
+    def save(self, commit=True):
+        user = super().save(commit=commit)
+        if commit:
+            profile = user.profile
+            profile.zip_code = self.cleaned_data["zip_code"]
+            profile.save(update_fields=["zip_code"])
+        return user
+
+
+class SetupForm(forms.Form):
+    items = forms.ModelMultipleChoiceField(
+        queryset=FoodItem.objects.filter(is_common=True),
+        widget=forms.CheckboxSelectMultiple,
+        required=False,
+        label="",
+    )
+    add_as_you_go = forms.BooleanField(
+        required=False,
+        initial=True,
+        label="Add as you go: when a friend asks for something, offer to add it to your Cupboard",
+    )
+
+
+class ShareForm(forms.ModelForm):
+    food_name = forms.CharField(label="What is it?", max_length=80)
+
+    class Meta:
+        model = Share
+        fields = (
+            "quantity",
+            "expires_on",
+            "photo",
+            "pickup_window",
+            "pickup_spot",
+            "note",
+            "visibility",
+            "is_homemade",
+            "is_opened",
+        )
+        labels = {
+            "quantity": "How much?",
+            "expires_on": "Best by",
+            "pickup_window": "Pickup window",
+            "pickup_spot": "Pickup spot",
+            "note": "Note",
+            "visibility": "Who can see it",
+            "is_homemade": "Homemade (not store packaged)",
+            "is_opened": "Opened or partly used",
+        }
+        widgets = {
+            "expires_on": forms.DateInput(attrs={"type": "date"}),
+            "quantity": forms.TextInput(attrs={"placeholder": "3, or half a bag"}),
+            "pickup_window": forms.TextInput(attrs={"placeholder": "Weekday evenings"}),
+            "pickup_spot": forms.TextInput(attrs={"placeholder": "Porch cooler, front desk"}),
+            "note": forms.TextInput(attrs={"placeholder": "Allergens, how it was stored"}),
+        }
+
+    def save(self, owner, cupboard_item=None, commit=True):
+        share = super().save(commit=False)
+        share.owner = owner
+        share.cupboard_item = cupboard_item
+        share.food_item = FoodItem.get_or_create_by_name(self.cleaned_data["food_name"])
+        if commit:
+            share.save()
+        return share
+
+
+class CupboardAddForm(forms.ModelForm):
+    food_name = forms.CharField(label="What is it?", max_length=80)
+
+    class Meta:
+        model = CupboardItem
+        fields = ("quantity", "expires_on")
+        labels = {"quantity": "How much?", "expires_on": "Best by"}
+        widgets = {"expires_on": forms.DateInput(attrs={"type": "date"})}
+
+    def save(self, owner, commit=True):
+        item = super().save(commit=False)
+        item.owner = owner
+        item.food_item = FoodItem.get_or_create_by_name(self.cleaned_data["food_name"])
+        if commit:
+            item.save()
+        return item
+
+
+class ProfileForm(forms.ModelForm):
+    first_name = forms.CharField(label="Display name", max_length=40)
+
+    class Meta:
+        model = Profile
+        fields = ("avatar", "zip_code", "share_radius_mi", "add_as_you_go")
+        labels = {
+            "zip_code": "Zip code",
+            "share_radius_mi": "Show shares within (miles)",
+            "add_as_you_go": "Add as you go",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields["first_name"].initial = self.instance.user.first_name
+
+    def save(self, commit=True):
+        profile = super().save(commit=commit)
+        user = profile.user
+        user.first_name = self.cleaned_data["first_name"]
+        if commit:
+            user.save(update_fields=["first_name"])
+        return profile
