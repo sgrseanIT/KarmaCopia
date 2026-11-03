@@ -7,8 +7,12 @@
   <div class="auth-card">
     <div class="wordmark on-light">Karmacopia</div>
     <h2>Create your account</h2>
+    {% if inviter %}
+      <div class="invite-note"><img class="avatar small" src="{{ inviter.profile.avatar_url }}" alt=""><span><strong>{{ inviter.profile.display_name }}</strong> invited you. You'll be friends as soon as you're set up.</span></div>
+    {% endif %}
     <form method="post" novalidate>
       {% csrf_token %}
+      {{ form.ref }}
       {{ form.non_field_errors }}
       {{ form.as_div }}
       <button class="btn btn-primary btn-block" type="submit">Sign up</button>

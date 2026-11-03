@@ -11,10 +11,14 @@ from .models import (
     Claim,
     Coupon,
     CupboardItem,
+    Donation,
+    FoodBank,
     FoodItem,
+    FriendRequest,
     Friendship,
     KarmaEvent,
     Message,
+    Report,
     Request,
     RequestOffer,
     Share,
@@ -306,3 +310,102 @@ def coupon_for_request(request: Request) -> UserCoupon | None:
     request.coupon_checked = True
     request.save(update_fields=["coupon", "coupon_checked"])
     return request.coupon
+
+
+# ---------------------------------------------------------------------------
+# Food banks
+# ---------------------------------------------------------------------------
+
+
+def record_donation(user, food_bank: FoodBank, note: str = "", share: Share | None = None) -> tuple[Donation, KarmaEvent | None]:
+    """Log a donation. Karma is awarded once per food bank per day to keep it honest."""
+    today = timezone.localdate()
+    donation = Donation.objects.create(user=user, food_bank=food_bank, note=note[:120], share=share)
+    already = Donation.objects.filter(
+        user=user, food_bank=food_bank, created_at__date=today
+    ).exclude(pk=donation.pk).exists()
+    event = None
+    if not already:
+        event = KarmaEvent.award(user, KarmaEvent.Reason.FOODBANK_DONATION, share=share)
+    if share and share.owner_id == user.pk and share.is_active:
+        share.status = Share.Status.CANCELLED
+        share.save(update_fields=["status"])
+    return donation, event
+
+
+# ---------------------------------------------------------------------------
+# Friends and invites
+# ---------------------------------------------------------------------------
+
+
+def send_friend_request(from_user, to_user) -> FriendRequest:
+    if from_user.pk == to_user.pk:
+        raise ShareError("That's you.")
+    if to_user.pk in Friendship.friend_ids(from_user):
+        raise ShareError("You're already friends.")
+    reverse = FriendRequest.objects.filter(
+        from_user=to_user, to_user=from_user, status=FriendRequest.Status.PENDING
+    ).first()
+    if reverse:
+        # They already asked us: accept instead of creating a crossing request.
+        accept_friend_request(reverse, from_user)
+        return reverse
+    existing = FriendRequest.objects.filter(from_user=from_user, to_user=to_user).first()
+    if existing and existing.status == FriendRequest.Status.PENDING:
+        raise ShareError("Request already sent.")
+    if existing:
+        existing.status = FriendRequest.Status.PENDING
+        existing.decided_at = None
+        existing.save(update_fields=["status", "decided_at"])
+        return existing
+    return FriendRequest.objects.create(from_user=from_user, to_user=to_user)
+
+
+def accept_friend_request(req: FriendRequest, by_user) -> None:
+    if req.to_user_id != by_user.pk or req.status != FriendRequest.Status.PENDING:
+        raise ShareError("That request can't be accepted.")
+    req.status = FriendRequest.Status.ACCEPTED
+    req.decided_at = timezone.now()
+    req.save(update_fields=["status", "decided_at"])
+    Friendship.connect(req.from_user, req.to_user)
+
+
+def decline_friend_request(req: FriendRequest, by_user) -> None:
+    if req.to_user_id != by_user.pk or req.status != FriendRequest.Status.PENDING:
+        raise ShareError("That request can't be declined.")
+    req.status = FriendRequest.Status.DECLINED
+    req.decided_at = timezone.now()
+    req.save(update_fields=["status", "decided_at"])
+
+
+def unfriend(user, other) -> None:
+    Friendship.disconnect(user, other)
+    FriendRequest.objects.filter(
+        Q(from_user=user, to_user=other) | Q(from_user=other, to_user=user)
+    ).delete()
+
+
+def reward_inviter(profile) -> KarmaEvent | None:
+    """When an invited user finishes Setup, the inviter earns Karma and they become friends."""
+    if profile.invite_rewarded or not profile.invited_by_id:
+        return None
+    inviter = profile.invited_by
+    Friendship.connect(inviter, profile.user)
+    profile.invite_rewarded = True
+    profile.save(update_fields=["invite_rewarded"])
+    return KarmaEvent.award(inviter, KarmaEvent.Reason.INVITE_ACCEPTED)
+
+
+# ---------------------------------------------------------------------------
+# Reports
+# ---------------------------------------------------------------------------
+
+
+def file_report(reporter, share: Share, reason: str, details: str = "") -> Report:
+    if share.owner_id == reporter.pk:
+        raise ShareError("You can't report your own share.")
+    if reason not in Report.Reason.values:
+        raise ShareError("Pick a reason.")
+    return Report.objects.create(
+        reporter=reporter, reported_user=share.owner, share=share, reason=reason, details=details[:300]
+    )

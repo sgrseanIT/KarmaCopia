@@ -25,9 +25,25 @@ class Profile(models.Model):
     share_radius_mi = models.PositiveSmallIntegerField(default=5)
     add_as_you_go = models.BooleanField(default=True)
     setup_done = models.BooleanField(default=False)
+    default_visibility = models.CharField(
+        max_length=20,
+        choices=[("neighbourhood", "Neighbourhood"), ("friends", "Friends only")],
+        default="neighbourhood",
+    )
+    notify_requests = models.BooleanField(default=True, help_text="Email when someone asks for your food")
+    notify_messages = models.BooleanField(default=True, help_text="Email when you get a message")
+    notify_digest = models.BooleanField(default=False, help_text="Weekly digest of what is on the board")
+    invited_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="invitees"
+    )
+    invite_rewarded = models.BooleanField(default=False)
 
     def __str__(self):
         return f"Profile<{self.user}>"
+
+    @property
+    def invite_code(self) -> str:
+        return self.user.username
 
     @property
     def display_name(self) -> str:
@@ -74,6 +90,32 @@ class Friendship(models.Model):
             return
         lo, hi = sorted([user_a, user_b], key=lambda u: u.pk)
         Friendship.objects.get_or_create(user=lo, friend=hi)
+
+    @staticmethod
+    def disconnect(user_a, user_b):
+        Friendship.objects.filter(
+            models.Q(user=user_a, friend=user_b) | models.Q(user=user_b, friend=user_a)
+        ).delete()
+
+
+class FriendRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+
+    from_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="friend_requests_sent")
+    to_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="friend_requests_received")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = [("from_user", "to_user")]
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.from_user} -> {self.to_user} [{self.status}]"
 
 
 # ---------------------------------------------------------------------------
@@ -217,6 +259,10 @@ class Share(models.Model):
     @property
     def is_active(self) -> bool:
         return self.status in (self.Status.OPEN, self.Status.CLAIMED)
+
+    @property
+    def is_expired(self) -> bool:
+        return self.days_left is not None and self.days_left < 0
 
     @property
     def accepted_claim(self) -> "Claim | None":
@@ -429,6 +475,151 @@ class UserCoupon(models.Model):
 
     def __str__(self):
         return f"{self.user} holds {self.coupon}"
+
+
+# ---------------------------------------------------------------------------
+# Local Sellers (read-only seed data in the PoC)
+# ---------------------------------------------------------------------------
+
+
+class Seller(models.Model):
+    owner = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="storefronts")
+    name = models.CharField(max_length=80)
+    slug = models.SlugField(max_length=80, unique=True)
+    blurb = models.CharField(max_length=200)
+    category = models.CharField(max_length=40, blank=True, help_text="e.g. Bakery, Produce, Preserves")
+    image = models.CharField(max_length=200, blank=True, help_text="Path under static/")
+    zip_code = models.CharField(max_length=10, blank=True)
+    rating = models.DecimalField(max_digits=2, decimal_places=1, default=0)
+    rating_count = models.PositiveIntegerField(default=0)
+    pickup = models.BooleanField(default=True)
+    delivery = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def image_url(self) -> str:
+        return static(self.image or "img/food/_bakery.jpg")
+
+    @property
+    def stars(self) -> list[bool]:
+        full = int(round(float(self.rating)))
+        return [i < full for i in range(5)]
+
+    @property
+    def fulfilment(self) -> str:
+        if self.pickup and self.delivery:
+            return "Pickup or delivery"
+        return "Delivery available" if self.delivery else "Pickup only"
+
+
+class Product(models.Model):
+    seller = models.ForeignKey(Seller, on_delete=models.CASCADE, related_name="products")
+    name = models.CharField(max_length=80)
+    description = models.CharField(max_length=200, blank=True)
+    price = models.DecimalField(max_digits=7, decimal_places=2)
+    unit = models.CharField(max_length=30, default="each", help_text="each, dozen, loaf, jar")
+    image = models.CharField(max_length=200, blank=True)
+    is_available = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.seller})"
+
+    @property
+    def image_url(self) -> str:
+        return static(self.image or "img/food/_bakery.jpg")
+
+    @property
+    def price_label(self) -> str:
+        price = f"${self.price:,.2f}".replace(".00", "")
+        return f"{price} / {self.unit}" if self.unit != "each" else price
+
+
+# ---------------------------------------------------------------------------
+# Food Banks
+# ---------------------------------------------------------------------------
+
+
+class FoodBank(models.Model):
+    name = models.CharField(max_length=120)
+    slug = models.SlugField(max_length=120, unique=True)
+    address = models.CharField(max_length=200)
+    zip_code = models.CharField(max_length=10, blank=True)
+    website = models.URLField(blank=True)
+    hours = models.CharField(max_length=120, blank=True)
+    needs = models.CharField(max_length=400, blank=True, help_text="Comma-separated immediate needs")
+    image = models.CharField(max_length=200, blank=True, help_text="Path under static/")
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def needs_list(self) -> list[str]:
+        return [n.strip() for n in self.needs.split(",") if n.strip()]
+
+    @property
+    def image_url(self) -> str:
+        return static(self.image or "img/foodbank-default.jpg")
+
+    @property
+    def map_url(self) -> str:
+        from urllib.parse import quote_plus
+
+        return "https://www.google.com/maps/search/?api=1&query=" + quote_plus(f"{self.name}, {self.address}")
+
+
+class Donation(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="donations")
+    food_bank = models.ForeignKey(FoodBank, on_delete=models.CASCADE, related_name="donations")
+    note = models.CharField(max_length=120, blank=True)
+    share = models.ForeignKey(Share, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} donated to {self.food_bank}"
+
+
+# ---------------------------------------------------------------------------
+# Trust and safety
+# ---------------------------------------------------------------------------
+
+
+class Report(models.Model):
+    class Reason(models.TextChoices):
+        UNSAFE = "unsafe", "Food looks unsafe or mislabelled"
+        NO_SHOW = "no_show", "No-show or did not hand over"
+        SPAM = "spam", "Spam or not food"
+        ABUSE = "abuse", "Abusive or inappropriate"
+        OTHER = "other", "Something else"
+
+    reporter = models.ForeignKey(User, on_delete=models.CASCADE, related_name="reports_made")
+    reported_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="reports_received")
+    share = models.ForeignKey(Share, null=True, blank=True, on_delete=models.SET_NULL, related_name="reports")
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    details = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.reporter} reported {self.reported_user} ({self.reason})"
 
 
 # ---------------------------------------------------------------------------

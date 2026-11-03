@@ -11,6 +11,7 @@ class SignupForm(UserCreationForm):
     first_name = forms.CharField(label="First name", max_length=40)
     email = forms.EmailField()
     zip_code = forms.CharField(label="Zip code", max_length=10, help_text="Used to find nearby shares.")
+    ref = forms.CharField(required=False, widget=forms.HiddenInput)
 
     class Meta(UserCreationForm.Meta):
         model = User
@@ -21,7 +22,12 @@ class SignupForm(UserCreationForm):
         if commit:
             profile = user.profile
             profile.zip_code = self.cleaned_data["zip_code"]
-            profile.save(update_fields=["zip_code"])
+            ref = (self.cleaned_data.get("ref") or "").strip()
+            if ref:
+                inviter = User.objects.filter(username__iexact=ref).exclude(pk=user.pk).first()
+                if inviter:
+                    profile.invited_by = inviter
+            profile.save(update_fields=["zip_code", "invited_by"])
         return user
 
 
@@ -99,6 +105,38 @@ class CupboardAddForm(forms.ModelForm):
         if commit:
             item.save()
         return item
+
+
+class SettingsForm(forms.ModelForm):
+    class Meta:
+        model = Profile
+        fields = (
+            "share_radius_mi",
+            "default_visibility",
+            "add_as_you_go",
+            "notify_requests",
+            "notify_messages",
+            "notify_digest",
+        )
+        labels = {
+            "share_radius_mi": "Show shares within (miles)",
+            "default_visibility": "New shares are visible to",
+            "add_as_you_go": "Add as you go: offering on a request adds the food to your Cupboard",
+            "notify_requests": "Someone asks for my food",
+            "notify_messages": "I get a message",
+            "notify_digest": "Weekly digest of the board",
+        }
+
+
+class ReportForm(forms.Form):
+    reason = forms.ChoiceField(choices=[], label="What's wrong?")
+    details = forms.CharField(max_length=300, required=False, widget=forms.Textarea(attrs={"rows": 3}), label="Details (optional)")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from .models import Report
+
+        self.fields["reason"].choices = Report.Reason.choices
 
 
 class ProfileForm(forms.ModelForm):

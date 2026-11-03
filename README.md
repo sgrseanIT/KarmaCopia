@@ -30,8 +30,10 @@ uv run pytest
 uv run manage.py seed_demo
 ```
 
-Creates users `sean`, `diana`, `james` and `jessica` (password `karma1234`) with
-cupboards, open shares and a pending request.
+Creates users `sean`, `diana`, `james`, `jessica` and a neighbour `tom` (password
+`karma1234`) with cupboards, open shares, a pending request, message threads, four
+Local Sellers, four Food Banks and grocer coupons. With `DJANGO_DEMO_LOGIN` on (the
+default in development) the splash page offers one-tap sign-in as any demo user.
 
 ## Configuration
 

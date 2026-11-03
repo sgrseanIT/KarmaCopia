@@ -1,0 +1,33 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Local Sellers - Karmacopia{% endblock %}
+{% block heading %}Local Sellers{% endblock %}
+
+{% block content %}
+  <form class="ask-bar" method="get" action="{% url 'sellers' %}">
+    <label class="sr-only" for="q">Filter sellers</label>
+    <input id="q" type="search" name="q" value="{{ q }}" placeholder="Filter: cupcakes, bread, preserves" maxlength="60">
+    <button class="btn btn-outline-dark" type="submit">Filter</button>
+  </form>
+  <p class="lead muted">Home bakers and growers near you, selling under cottage food law. Ordering comes with the pilot; for now, browse and get in touch.</p>
+
+  {% if sellers %}
+    <div class="seller-list">
+      {% for s in sellers %}
+        <a class="seller-card" href="{% url 'seller_detail' s.slug %}" style="background-image:url('{{ s.image_url }}')">
+          <div class="seller-scrim">
+            <div class="seller-name">{{ s.name }}</div>
+            <div class="stars" aria-label="{{ s.rating }} out of 5">
+              {% for on in s.stars %}<span class="star {% if on %}on{% endif %}">&#9733;</span>{% endfor %}
+              <span class="small">{{ s.rating }} &middot; {{ s.rating_count }} review{{ s.rating_count|pluralize }}</span>
+            </div>
+            <div class="seller-blurb">{{ s.blurb }}</div>
+            <div class="small">{{ s.distance_label }}{% if s.distance_label %} &middot; {% endif %}{{ s.fulfilment }}{% if s.category %} &middot; {{ s.category }}{% endif %}</div>
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty"><h2>No sellers match.</h2><p><a href="{% url 'sellers' %}">Show all</a></p></div>
+  {% endif %}
+{% endblock %}

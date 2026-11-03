@@ -2,34 +2,42 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.db.models import Q
 from django.http import Http404, HttpResponse
+from django.utils import timezone
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from . import services
 from .context_processors import inbox_count_for
-from .forms import CupboardAddForm, ProfileForm, SetupForm, ShareForm, SignupForm
+from .forms import (
+    CupboardAddForm,
+    ProfileForm,
+    ReportForm,
+    SettingsForm,
+    SetupForm,
+    ShareForm,
+    SignupForm,
+)
 from .geo import distance_label, distance_miles
 from .models import (
     Claim,
     Coupon,
     CupboardItem,
+    Donation,
+    FoodBank,
+    FriendRequest,
     Friendship,
     KarmaEvent,
+    Product,
     Request,
     RequestOffer,
+    Seller,
     Share,
     Thread,
     UserCoupon,
 )
-
-PAGE_TITLES = {
-    "sellers": "Local Sellers",
-    "foodbanks": "Food Banks",
-    "network": "Karma Network",
-    "settings": "Settings",
-}
 
 BOARD_FILTERS = [
     ("all", "All"),
@@ -121,12 +129,18 @@ def demo_login(request, username):
 def signup(request):
     if request.user.is_authenticated:
         return redirect("board")
-    form = SignupForm(request.POST or None)
+    form = SignupForm(request.POST or None, initial={"ref": request.GET.get("ref", "")})
     if request.method == "POST" and form.is_valid():
         user = form.save()
         login(request, user)
         return redirect("setup")
-    return render(request, "karma/signup.html", {"form": form})
+    inviter = None
+    ref = request.GET.get("ref")
+    if ref:
+        from django.contrib.auth import get_user_model
+
+        inviter = get_user_model().objects.filter(username__iexact=ref).select_related("profile").first()
+    return render(request, "karma/signup.html", {"form": form, "inviter": inviter})
 
 
 @login_required
@@ -139,6 +153,7 @@ def setup(request):
         profile.add_as_you_go = form.cleaned_data["add_as_you_go"]
         profile.setup_done = True
         profile.save(update_fields=["add_as_you_go", "setup_done"])
+        services.reward_inviter(profile)
         messages.success(request, "Your Cupboard is ready.")
         return redirect("board")
     return render(request, "karma/setup.html", {"form": form})
@@ -210,6 +225,9 @@ def share_detail(request, pk):
     my_claim = None if share.is_mine else share.claim_by(request.user)
     accepted = share.accepted_claim
     thread = Thread.objects.filter(share=share).first()
+    nearest_bank = None
+    if share.is_mine and share.is_open and share.is_expired:
+        nearest_bank = _nearest_food_bank(viewer.profile.zip_code)
     ctx = {
         "share": share,
         "owner": share.owner.profile,
@@ -219,6 +237,7 @@ def share_detail(request, pk):
         "show_exact_pickup": share.is_mine
         or (my_claim is not None and my_claim.status == Claim.Status.ACCEPTED),
         "thread": thread if thread and thread.members.filter(user=request.user).exists() else None,
+        "nearest_bank": nearest_bank,
         "next": request.GET.get("next") or reverse("board"),
     }
     return _render_modal_or_page(request, "karma/_share_detail.html", "karma/share_page.html", ctx)
@@ -236,6 +255,7 @@ def share_create(request):
             "quantity": cupboard_item.quantity,
             "expires_on": cupboard_item.expires_on,
         }
+    initial.setdefault("visibility", request.user.profile.default_visibility)
     form = ShareForm(request.POST or None, request.FILES or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         cupboard_pk = request.POST.get("cupboard_item")
@@ -592,5 +612,170 @@ def promotion_claim(request, pk):
 
 
 @login_required
-def placeholder(request, page):
-    return render(request, "karma/placeholder.html", {"page_title": PAGE_TITLES[page]})
+def share_report(request, pk):
+    share = get_object_or_404(Share.objects.select_related("owner__profile", "food_item"), pk=pk)
+    form = ReportForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.file_report(request.user, share, form.cleaned_data["reason"], form.cleaned_data["details"])
+            messages.success(request, "Thanks. We'll look into it and keep your name private.")
+        except services.ShareError as exc:
+            messages.error(request, str(exc))
+        return redirect(_next_url(request))
+    ctx = {"form": form, "share": share, "next": _next_url(request)}
+    return _render_modal_or_page(request, "karma/_report_form.html", "karma/report_page.html", ctx)
+
+
+# ---------------------------------------------------------------------------
+# Local Sellers and Food Banks (seeded, read-only in the PoC)
+# ---------------------------------------------------------------------------
+
+
+def _with_distance(items, zip_code):
+    out = []
+    for item in items:
+        item.distance = distance_miles(zip_code, item.zip_code)
+        item.distance_label = distance_label(item.distance)
+        out.append(item)
+    out.sort(key=lambda i: (i.distance is None, i.distance or 0, i.name))
+    return out
+
+
+def _nearest_food_bank(zip_code):
+    banks = _with_distance(list(FoodBank.objects.filter(is_active=True)), zip_code)
+    return banks[0] if banks else None
+
+
+@login_required
+def sellers(request):
+    zip_code = request.user.profile.zip_code
+    q = request.GET.get("q", "").strip()
+    qs = Seller.objects.filter(is_active=True)
+    if q:
+        qs = qs.filter(Q(name__icontains=q) | Q(blurb__icontains=q) | Q(category__icontains=q))
+    items = _with_distance(list(qs), zip_code)
+    return render(request, "karma/sellers.html", {"sellers": items, "q": q})
+
+
+@login_required
+def seller_detail(request, slug):
+    seller = get_object_or_404(Seller, slug=slug, is_active=True)
+    seller.distance_label = distance_label(distance_miles(request.user.profile.zip_code, seller.zip_code))
+    products = seller.products.filter(is_available=True)
+    return render(request, "karma/seller_detail.html", {"seller": seller, "products": products})
+
+
+@login_required
+def foodbanks(request):
+    zip_code = request.user.profile.zip_code
+    banks = _with_distance(list(FoodBank.objects.filter(is_active=True)), zip_code)
+    today = timezone.localdate()
+    donated_today = set(
+        Donation.objects.filter(user=request.user, created_at__date=today).values_list("food_bank_id", flat=True)
+    )
+    for bank in banks:
+        bank.donated_today = bank.pk in donated_today
+    recent = Donation.objects.filter(user=request.user).select_related("food_bank")[:5]
+    ctx = {"banks": banks, "recent": recent, "share_id": request.GET.get("share")}
+    return render(request, "karma/foodbanks.html", ctx)
+
+
+@login_required
+@require_POST
+def donate(request, slug):
+    bank = get_object_or_404(FoodBank, slug=slug, is_active=True)
+    share = None
+    if request.POST.get("share"):
+        share = Share.objects.filter(pk=request.POST["share"], owner=request.user).first()
+    _, event = services.record_donation(request.user, bank, request.POST.get("note", ""), share=share)
+    if event:
+        messages.success(request, f"{event.delta:+d} Karma", extra_tags="karma")
+        messages.success(request, f"Thank you for helping {bank.name}.")
+    else:
+        messages.info(request, f"Logged. Karma for {bank.name} was already earned today.")
+    return redirect(_next_url(request, default="foodbanks"))
+
+
+# ---------------------------------------------------------------------------
+# Karma Network and Settings
+# ---------------------------------------------------------------------------
+
+
+@login_required
+def network(request):
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    user = request.user
+    friend_ids = Friendship.friend_ids(user)
+    friends = list(User.objects.filter(pk__in=friend_ids).select_related("profile").order_by("first_name", "username"))
+    incoming = FriendRequest.objects.filter(to_user=user, status=FriendRequest.Status.PENDING).select_related("from_user__profile")
+    outgoing = FriendRequest.objects.filter(from_user=user, status=FriendRequest.Status.PENDING).select_related("to_user__profile")
+    q = request.GET.get("q", "").strip()
+    results = []
+    if q:
+        pending_ids = set(outgoing.values_list("to_user_id", flat=True))
+        results = list(
+            User.objects.filter(Q(username__icontains=q) | Q(first_name__icontains=q) | Q(email__iexact=q))
+            .exclude(pk=user.pk)
+            .exclude(pk__in=friend_ids)
+            .exclude(pk__in=pending_ids)
+            .select_related("profile")[:10]
+        )
+    invite_url = request.build_absolute_uri(reverse("signup") + f"?ref={user.profile.invite_code}")
+    ctx = {
+        "friends": friends,
+        "incoming": incoming,
+        "outgoing": outgoing,
+        "q": q,
+        "results": results,
+        "invite_url": invite_url,
+        "invite_points": KarmaEvent.POINTS[KarmaEvent.Reason.INVITE_ACCEPTED],
+    }
+    return render(request, "karma/network.html", ctx)
+
+
+@login_required
+@require_POST
+def network_action(request, action):
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    user = request.user
+    try:
+        if action == "add":
+            other = get_object_or_404(User, pk=request.POST.get("user"))
+            services.send_friend_request(user, other)
+            if other.pk in Friendship.friend_ids(user):
+                messages.success(request, f"You and {other.profile.display_name} are now friends.")
+            else:
+                messages.success(request, f"Friend request sent to {other.profile.display_name}.")
+        elif action in ("accept", "decline"):
+            req = get_object_or_404(FriendRequest, pk=request.POST.get("request"), to_user=user)
+            who = req.from_user.profile.display_name
+            if action == "accept":
+                services.accept_friend_request(req, user)
+                messages.success(request, f"You and {who} are now friends.")
+            else:
+                services.decline_friend_request(req, user)
+                messages.info(request, f"Declined {who}'s request.")
+        elif action == "remove":
+            other = get_object_or_404(User, pk=request.POST.get("user"))
+            services.unfriend(user, other)
+            messages.info(request, f"Removed {other.profile.display_name} from your network.")
+        else:
+            raise Http404
+    except services.ShareError as exc:
+        messages.error(request, str(exc))
+    return redirect("network")
+
+
+@login_required
+def settings_page(request):
+    profile = request.user.profile
+    form = SettingsForm(request.POST or None, instance=profile)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Settings saved.")
+        return redirect("settings")
+    return render(request, "karma/settings.html", {"form": form, "profile": profile})

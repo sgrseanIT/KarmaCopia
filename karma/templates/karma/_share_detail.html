@@ -39,6 +39,9 @@
 
     {# ---------------- state and actions ---------------- #}
     {% if share.is_mine %}
+      {% if share.status == "open" and nearest_bank %}
+        <div class="status warn">This has passed its best-by date and nobody took it. <a href="{% url 'foodbanks' %}?share={{ share.pk }}">Donate it instead?</a> {{ nearest_bank.name }} is {{ nearest_bank.distance_label|default:"nearby" }}.</div>
+      {% endif %}
       {% if share.status == "open" %}
         {% if pending_claims %}
           <div class="status">{{ pending_claims|length }} {{ pending_claims|length|pluralize:"person wants,people want" }} this.</div>
@@ -100,6 +103,9 @@
       {% else %}
         <div class="status">No longer available.</div>
       {% endif %}
+    {% endif %}
+    {% if not share.is_mine %}
+      <p class="report-link"><a href="{% url 'share_report' share.pk %}?next={{ next }}" hx-get="{% url 'share_report' share.pk %}?next={{ next }}" hx-target="#modal">Report this item</a></p>
     {% endif %}
   </div>
 </div>

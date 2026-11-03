@@ -1,0 +1,37 @@
+{% extends "karma/base.html" %}
+
+{% block title %}{{ seller.name }} - Karmacopia{% endblock %}
+{% block heading %}{{ seller.name }}{% endblock %}
+
+{% block content %}
+  <p class="muted"><a href="{% url 'sellers' %}">All sellers</a></p>
+  <div class="seller-hero" style="background-image:url('{{ seller.image_url }}')">
+    <div class="seller-scrim">
+      <div class="seller-name">{{ seller.name }}</div>
+      <div class="stars" aria-label="{{ seller.rating }} out of 5">
+        {% for on in seller.stars %}<span class="star {% if on %}on{% endif %}">&#9733;</span>{% endfor %}
+        <span class="small">{{ seller.rating }} &middot; {{ seller.rating_count }} review{{ seller.rating_count|pluralize }}</span>
+      </div>
+      <div class="seller-blurb">{{ seller.blurb }}</div>
+      <div class="small">{{ seller.distance_label }}{% if seller.distance_label %} &middot; {% endif %}{{ seller.fulfilment }}</div>
+    </div>
+  </div>
+
+  {% if products %}
+    <div class="tile-grid">
+      {% for p in products %}
+        <div class="tile static" style="background-image:url('{{ p.image_url }}')" title="{{ p.description }}">
+          <div class="tile-top"></div>
+          <div class="label">
+            <div class="name">{{ p.name }}</div>
+            <div class="meta"><span>{{ p.price_label }}</span></div>
+            {% if p.description %}<div class="small">{{ p.description }}</div>{% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="muted">Nothing listed right now.</p>
+  {% endif %}
+  <p class="muted small" style="margin-top:16px">Sold under {{ seller.zip_code|default:"local" }} cottage food rules. Ordering and payment arrive with the pilot.</p>
+{% endblock %}

@@ -10,11 +10,16 @@ from karma.models import (
     Claim,
     Coupon,
     CupboardItem,
+    Donation,
+    FoodBank,
     FoodItem,
+    FriendRequest,
     Friendship,
     KarmaEvent,
+    Report,
     Request,
     RequestOffer,
+    Seller,
     Share,
     Thread,
     UserCoupon,
@@ -477,3 +482,132 @@ def test_ask_bar_creates_request_and_inbox_badge_counts_offers(client):
     services.offer_on_request(req, helper)
     badge = client.get(reverse("inbox_badge"))
     assert b">1<" in badge.content
+
+
+# ---------------------------------------------------------------------------
+# Phase 3: sellers, food banks, friends, invites, settings, reports
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_sellers_list_filters_and_storefront_renders(client):
+    me = make_user("me")
+    s = Seller.objects.create(name="Alia's Cupcakes", slug="alias", blurb="Cupcakes", category="Bakery", zip_code="94501", rating=4, rating_count=3)
+    s.products.create(name="Raspberry", price=15, unit="dozen")
+    Seller.objects.create(name="Pickle Pete", slug="pete", blurb="Pickles", category="Preserves", zip_code="94501")
+    client.force_login(me)
+    resp = client.get(reverse("sellers") + "?q=cupcake")
+    assert [x.slug for x in resp.context["sellers"]] == ["alias"]
+    resp = client.get(reverse("seller_detail", args=["alias"]))
+    assert resp.status_code == 200 and b"$15 / dozen" in resp.content
+
+
+@pytest.mark.django_db
+def test_donation_awards_karma_once_per_bank_per_day(client):
+    me = make_user("me", karma=10)
+    bank = FoodBank.objects.create(name="Bank", slug="bank", address="1 St", zip_code="94501", needs="Rice, Beans")
+    client.force_login(me)
+    client.post(reverse("donate", args=["bank"]), {"note": "rice"})
+    client.post(reverse("donate", args=["bank"]), {"note": "beans"})
+    assert Donation.objects.filter(user=me).count() == 2
+    assert KarmaEvent.score_for(me) == 30
+    resp = client.get(reverse("foodbanks"))
+    assert b"Rice" in resp.content and b"Log another" in resp.content
+
+
+@pytest.mark.django_db
+def test_expired_share_offers_donation_and_donating_closes_it(client):
+    me = make_user("me")
+    bank = FoodBank.objects.create(name="Bank", slug="bank", address="1 St", zip_code="94501")
+    share = make_share(me, "Bread", days=-1)
+    client.force_login(me)
+    resp = client.get(reverse("share_detail", args=[share.pk]))
+    assert resp.context["nearest_bank"] == bank and b"Donate it instead" in resp.content
+    client.post(reverse("donate", args=["bank"]), {"share": share.pk})
+    share.refresh_from_db()
+    assert share.status == Share.Status.CANCELLED
+
+
+@pytest.mark.django_db
+def test_friend_request_flow_and_crossing_requests():
+    a, b, c = make_user("a"), make_user("b"), make_user("c")
+    req = services.send_friend_request(a, b)
+    with pytest.raises(services.ShareError):
+        services.send_friend_request(a, b)
+    with pytest.raises(services.ShareError):
+        services.accept_friend_request(req, a)
+    services.accept_friend_request(req, b)
+    assert b.pk in Friendship.friend_ids(a)
+    with pytest.raises(services.ShareError):
+        services.send_friend_request(a, b)  # already friends
+    # c asks a, then a asks c: resolves to friendship without a duplicate.
+    services.send_friend_request(c, a)
+    services.send_friend_request(a, c)
+    assert c.pk in Friendship.friend_ids(a)
+    assert FriendRequest.objects.filter(from_user=a, to_user=c).count() == 0
+    services.unfriend(a, c)
+    assert c.pk not in Friendship.friend_ids(a)
+
+
+@pytest.mark.django_db
+def test_network_page_search_and_actions(client):
+    me, other = make_user("me"), make_user("pat")
+    client.force_login(me)
+    resp = client.get(reverse("network") + "?q=pat")
+    assert [u.pk for u in resp.context["results"]] == [other.pk]
+    client.post(reverse("network_action", args=["add"]), {"user": other.pk})
+    req = FriendRequest.objects.get(from_user=me, to_user=other)
+    client.force_login(other)
+    client.post(reverse("network_action", args=["accept"]), {"request": req.pk})
+    assert me.pk in Friendship.friend_ids(other)
+    resp = client.get(reverse("network"))
+    assert b"Your friends (1)" in resp.content
+
+
+@pytest.mark.django_db
+def test_invite_link_rewards_inviter_after_setup(client):
+    inviter = make_user("inviter", karma=10)
+    resp = client.get(reverse("signup") + "?ref=inviter")
+    assert b"invited you" in resp.content
+    client.post(reverse("signup"), {
+        "first_name": "New", "email": "new@example.com", "username": "newbie", "zip_code": "94501",
+        "password1": "a-strong-passw0rd", "password2": "a-strong-passw0rd", "ref": "inviter",
+    })
+    assert KarmaEvent.score_for(inviter) == 10  # not yet
+    client.post(reverse("setup"), {"add_as_you_go": "on"})
+    assert KarmaEvent.score_for(inviter) == 15
+    newbie = User.objects.get(username="newbie")
+    assert inviter.pk in Friendship.friend_ids(newbie)
+    client.post(reverse("setup"), {"add_as_you_go": "on"})
+    assert KarmaEvent.score_for(inviter) == 15  # rewarded once
+
+
+@pytest.mark.django_db
+def test_settings_save_and_default_visibility_applies(client):
+    me = make_user("me")
+    client.force_login(me)
+    resp = client.post(reverse("settings"), {
+        "share_radius_mi": 2, "default_visibility": "friends", "add_as_you_go": "on",
+        "notify_requests": "on",
+    })
+    assert resp.status_code == 302
+    me.profile.refresh_from_db()
+    assert me.profile.share_radius_mi == 2 and me.profile.default_visibility == "friends"
+    assert me.profile.notify_messages is False
+    resp = client.get(reverse("share_create"))
+    assert resp.context["form"].initial["visibility"] == "friends"
+
+
+@pytest.mark.django_db
+def test_report_share(client):
+    giver, me = make_user("giver"), make_user("me")
+    share = make_share(giver)
+    client.force_login(me)
+    resp = client.get(reverse("share_detail", args=[share.pk]))
+    assert b"Report this item" in resp.content
+    client.post(reverse("share_report", args=[share.pk]), {"reason": "unsafe", "details": "mould"})
+    report = Report.objects.get()
+    assert report.reported_user == giver and report.reason == "unsafe"
+    client.force_login(giver)
+    resp = client.get(reverse("share_detail", args=[share.pk]))
+    assert b"Report this item" not in resp.content

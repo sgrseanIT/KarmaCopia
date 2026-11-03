@@ -4,13 +4,19 @@ from .models import (
     Claim,
     Coupon,
     CupboardItem,
+    Donation,
+    FoodBank,
     FoodItem,
+    FriendRequest,
     Friendship,
     KarmaEvent,
     Message,
+    Product,
     Profile,
+    Report,
     Request,
     RequestOffer,
+    Seller,
     Share,
     Thread,
     UserCoupon,
@@ -96,3 +102,38 @@ class CouponAdmin(admin.ModelAdmin):
 @admin.register(UserCoupon)
 class UserCouponAdmin(admin.ModelAdmin):
     list_display = ("user", "coupon", "reason", "earned_at", "redeemed_at")
+
+
+class ProductInline(admin.TabularInline):
+    model = Product
+    extra = 0
+
+
+@admin.register(Seller)
+class SellerAdmin(admin.ModelAdmin):
+    list_display = ("name", "category", "zip_code", "rating", "rating_count", "pickup", "delivery", "is_active")
+    prepopulated_fields = {"slug": ("name",)}
+    inlines = [ProductInline]
+
+
+@admin.register(FoodBank)
+class FoodBankAdmin(admin.ModelAdmin):
+    list_display = ("name", "zip_code", "needs", "is_active")
+    prepopulated_fields = {"slug": ("name",)}
+
+
+@admin.register(Donation)
+class DonationAdmin(admin.ModelAdmin):
+    list_display = ("user", "food_bank", "note", "created_at")
+
+
+@admin.register(FriendRequest)
+class FriendRequestAdmin(admin.ModelAdmin):
+    list_display = ("from_user", "to_user", "status", "created_at")
+    list_filter = ("status",)
+
+
+@admin.register(Report)
+class ReportAdmin(admin.ModelAdmin):
+    list_display = ("reporter", "reported_user", "share", "reason", "created_at", "resolved_at")
+    list_filter = ("reason",)

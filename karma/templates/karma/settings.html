@@ -1,0 +1,31 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Settings - Karmacopia{% endblock %}
+{% block heading %}Settings{% endblock %}
+
+{% block content %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <section class="card">
+      <h3>Sharing</h3>
+      <div class="field">{{ form.share_radius_mi.label_tag }}{{ form.share_radius_mi }}{{ form.share_radius_mi.errors }}</div>
+      <div class="field">{{ form.default_visibility.label_tag }}{{ form.default_visibility }}</div>
+      <label class="checkrow dark">{{ form.add_as_you_go }}<span>{{ form.add_as_you_go.label }}</span></label>
+    </section>
+    <section class="card">
+      <h3>Notifications</h3>
+      <p class="muted small">Email notifications switch on with the public launch. Your choices are saved now.</p>
+      <label class="checkrow dark">{{ form.notify_requests }}<span>{{ form.notify_requests.label }}</span></label>
+      <label class="checkrow dark">{{ form.notify_messages }}<span>{{ form.notify_messages.label }}</span></label>
+      <label class="checkrow dark">{{ form.notify_digest }}<span>{{ form.notify_digest.label }}</span></label>
+    </section>
+    <button class="btn btn-primary" type="submit">Save settings</button>
+  </form>
+
+  <section class="card" style="margin-top:16px">
+    <h3>Account</h3>
+    <p class="small">Name, photo and zip code are on your <a href="{% url 'me' %}">Me</a> page.</p>
+    <p class="small">Signed in as <strong>{{ user.username }}</strong>{% if user.email %} &middot; {{ user.email }}{% endif %}</p>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-outline-dark" type="submit">Log out</button></form>
+  </section>
+{% endblock %}

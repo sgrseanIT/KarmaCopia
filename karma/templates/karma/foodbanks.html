@@ -1,0 +1,50 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Food Banks - Karmacopia{% endblock %}
+{% block heading %}Food Banks{% endblock %}
+
+{% block content %}
+  <p class="lead muted">What nearby food banks need most right now. Log a drop-off to earn Karma.</p>
+  {% if share_id %}<div class="status ok">Donating instead of letting it go to waste. Pick a food bank below.</div>{% endif %}
+
+  <div class="bank-list">
+    {% for b in banks %}
+      <div class="card bank">
+        <div class="bank-head">
+          <img class="bank-logo" src="{{ b.image_url }}" alt="">
+          <div class="grow">
+            <h2 class="bank-name">{{ b.name }}</h2>
+            <div class="muted small"><a href="{{ b.map_url }}" target="_blank" rel="noopener">{{ b.address }}</a>{% if b.distance_label %} &middot; {{ b.distance_label }}{% endif %}</div>
+            {% if b.hours %}<div class="muted small">{{ b.hours }}</div>{% endif %}
+          </div>
+        </div>
+        {% if b.needs_list %}
+          <div class="needs">
+            <span class="needs-label">Needs now</span>
+            {% for n in b.needs_list %}<span class="chip need">{{ n }}</span>{% endfor %}
+          </div>
+        {% endif %}
+        <form method="post" action="{% url 'donate' b.slug %}" class="donate-row">
+          {% csrf_token %}
+          {% if share_id %}<input type="hidden" name="share" value="{{ share_id }}">{% endif %}
+          <input type="text" name="note" maxlength="120" placeholder="What did you drop off? (optional)">
+          <button class="btn {% if b.donated_today %}btn-outline-dark{% else %}btn-primary{% endif %}" type="submit">{% if b.donated_today %}Log another{% else %}I donated{% endif %}</button>
+        </form>
+        {% if b.website %}<a class="small" href="{{ b.website }}" target="_blank" rel="noopener">Website</a>{% endif %}
+      </div>
+    {% empty %}
+      <div class="empty"><h2>No food banks listed yet.</h2></div>
+    {% endfor %}
+  </div>
+
+  {% if recent %}
+    <section class="list-section">
+      <h3>Your recent drop-offs</h3>
+      <ul class="list">
+        {% for d in recent %}
+          <li><div class="grow">{{ d.food_bank.name }}{% if d.note %} &middot; {{ d.note }}{% endif %}<div class="muted small">{{ d.created_at|date:"j M Y" }}</div></div></li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+{% endblock %}

@@ -331,6 +331,44 @@ body.splash main { padding: 0; }
 .composer-row input { flex: 1; }
 @media (min-width: 900px) { .composer { bottom: 8px; } }
 
+/* Local Sellers: photo cards with a readable scrim (UI review item 11) */
+.seller-list { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 700px) { .seller-list { grid-template-columns: repeat(2, 1fr); } }
+.seller-card, .seller-hero {
+  display: block; position: relative; min-height: 220px; border-radius: 6px; overflow: hidden;
+  background: #ccc center / cover no-repeat; box-shadow: var(--kc-shadow); color: #fff;
+}
+.seller-hero { min-height: 260px; margin-bottom: 16px; }
+.seller-scrim { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 16px 14px; background: linear-gradient(transparent, rgba(0,0,0,0.78)); }
+.seller-name { font-size: 24px; font-weight: 500; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+.seller-blurb { font-size: 14px; margin: 4px 0; }
+.stars { display: flex; align-items: center; gap: 2px; font-size: 18px; }
+.star { color: rgba(255,255,255,0.45); }
+.star.on { color: #ffb300; }
+.stars .small { margin-left: 8px; }
+
+/* Food banks */
+.bank-list { display: flex; flex-direction: column; gap: 12px; }
+.bank-head { display: flex; gap: 14px; align-items: flex-start; }
+.bank-logo { width: 72px; height: 72px; border-radius: 8px; object-fit: cover; background: #ddd; flex: none; }
+.bank-name { font-size: 20px; margin: 0 0 2px; }
+.needs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 12px 0; }
+.needs-label { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--kc-text-muted); margin-right: 4px; }
+.chip.need { height: 32px; font-size: 14px; background: #fdf1e3; border-color: #f0c48f; }
+.donate-row { display: flex; gap: 8px; margin-top: 4px; }
+.donate-row input { flex: 1; min-width: 0; }
+.status.warn { background: #fdf1e3; color: #8a4b00; }
+.status.warn a { color: #8a4b00; text-decoration: underline; }
+.report-link { margin: 16px 0 0; font-size: 13px; text-align: center; }
+.report-link a { color: var(--kc-text-muted); }
+
+/* Network */
+.invite-row { display: flex; gap: 8px; }
+.invite-row input { flex: 1; min-width: 0; font-size: 14px; }
+.invite-note { display: flex; gap: 10px; align-items: center; background: #e8f1fb; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
+.card h3 { margin-bottom: 10px; }
+.card .list { box-shadow: none; border: 1px solid var(--kc-line); margin-top: 10px; }
+
 /* Me and Karma */
 .profile-head { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
 .stats { display: flex; gap: 12px; margin-bottom: 16px; }

@@ -1,0 +1,85 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Karma Network - Karmacopia{% endblock %}
+{% block heading %}Karma Network{% endblock %}
+
+{% block content %}
+  <p class="lead muted">Friends see your friends-only shares and show up in the Friends filter.</p>
+
+  {% if incoming %}
+    <section class="list-section">
+      <h3>Wants to connect</h3>
+      <ul class="list">
+        {% for r in incoming %}
+          <li>
+            <img class="avatar small" src="{{ r.from_user.profile.avatar_url }}" alt="">
+            <div class="grow"><strong>{{ r.from_user.profile.display_name }}</strong><div class="muted small">Karma {{ r.from_user.profile.karma_score }} &middot; {{ r.from_user.profile.completed_share_count }} share{{ r.from_user.profile.completed_share_count|pluralize }} completed</div></div>
+            <form method="post" action="{% url 'network_action' 'decline' %}">{% csrf_token %}<input type="hidden" name="request" value="{{ r.pk }}"><button class="btn btn-small btn-text" type="submit">Decline</button></form>
+            <form method="post" action="{% url 'network_action' 'accept' %}">{% csrf_token %}<input type="hidden" name="request" value="{{ r.pk }}"><button class="btn btn-small btn-primary" type="submit">Accept</button></form>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <section class="card">
+    <h3>Invite a neighbour</h3>
+    <p class="small">Share this link. When they finish setup you both become friends and you earn +{{ invite_points }} Karma.</p>
+    <div class="invite-row">
+      <input id="invite-url" type="text" value="{{ invite_url }}" readonly>
+      <button class="btn btn-outline-dark" type="button" onclick="navigator.clipboard.writeText(document.getElementById('invite-url').value).then(function(){document.getElementById('copy-btn').textContent='Copied'})" id="copy-btn">Copy</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3>Find someone already here</h3>
+    <form method="get" action="{% url 'network' %}" class="ask-bar">
+      <label class="sr-only" for="q">Name, username or email</label>
+      <input id="q" type="search" name="q" value="{{ q }}" placeholder="Name, username or email" maxlength="80">
+      <button class="btn btn-outline-dark" type="submit">Search</button>
+    </form>
+    {% if q %}
+      {% if results %}
+        <ul class="list">
+          {% for u in results %}
+            <li>
+              <img class="avatar small" src="{{ u.profile.avatar_url }}" alt="">
+              <div class="grow"><strong>{{ u.profile.display_name }}</strong> <span class="muted small">@{{ u.username }}</span></div>
+              <form method="post" action="{% url 'network_action' 'add' %}">{% csrf_token %}<input type="hidden" name="user" value="{{ u.pk }}"><button class="btn btn-small btn-primary" type="submit">Add</button></form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted small">No one matches, or they're already in your network.</p>
+      {% endif %}
+    {% endif %}
+  </section>
+
+  <section class="list-section">
+    <h3>Your friends ({{ friends|length }})</h3>
+    {% if friends %}
+      <ul class="list">
+        {% for u in friends %}
+          <li>
+            <img class="avatar small" src="{{ u.profile.avatar_url }}" alt="">
+            <div class="grow"><strong>{{ u.profile.display_name }}</strong><div class="muted small">Karma {{ u.profile.karma_score }} &middot; {{ u.profile.completed_share_count }} share{{ u.profile.completed_share_count|pluralize }} completed</div></div>
+            <form method="post" action="{% url 'network_action' 'remove' %}">{% csrf_token %}<input type="hidden" name="user" value="{{ u.pk }}"><button class="btn btn-small btn-text" type="submit">Remove</button></form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No friends yet. Invite a neighbour or search above.</p>
+    {% endif %}
+  </section>
+
+  {% if outgoing %}
+    <section class="list-section">
+      <h3>Waiting on them</h3>
+      <ul class="list">
+        {% for r in outgoing %}
+          <li><img class="avatar small" src="{{ r.to_user.profile.avatar_url }}" alt=""><div class="grow">{{ r.to_user.profile.display_name }}<div class="muted small">Sent {{ r.created_at|timesince }} ago</div></div></li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+{% endblock %}

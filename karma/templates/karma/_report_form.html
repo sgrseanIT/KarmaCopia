@@ -1,0 +1,20 @@
+<div class="modal-scrim" onclick="closeModal()"></div>
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="report-title">
+  <button class="modal-close" type="button" onclick="closeModal()" aria-label="Close">
+    <svg class="icon"><use href="#i-close"/></svg>
+  </button>
+  <div class="modal-body">
+    <h2 id="report-title">Report {{ share.title|lower }} from {{ share.owner.profile.display_name }}</h2>
+    <p class="muted small">Reports go to the Karmacopia team. The other person is not told who reported.</p>
+    <form method="post" action="{% url 'share_report' share.pk %}" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="field">{{ form.reason.label_tag }}{{ form.reason }}{{ form.reason.errors }}</div>
+      <div class="field">{{ form.details.label_tag }}{{ form.details }}</div>
+      <div class="actions row">
+        <button class="btn btn-outline-dark" type="button" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" type="submit">Send report</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -1,6 +1,6 @@
 from django.urls import reverse
 
-from .models import Claim, KarmaEvent, Request, RequestOffer, Share
+from .models import Claim, FriendRequest, KarmaEvent, Request, RequestOffer, Share
 from .services import unread_thread_count
 
 PRIMARY_NAV = [
@@ -19,7 +19,14 @@ SECONDARY_NAV = [
 ]
 
 # Pages that belong to a primary tab but have their own URL name.
-TAB_ALIASES = {"thread": "inbox", "request_detail": "inbox", "share_gone": "board", "karma": "me"}
+TAB_ALIASES = {
+    "thread": "inbox",
+    "request_detail": "inbox",
+    "share_gone": "board",
+    "karma": "me",
+    "seller_detail": "sellers",
+    "share_report": "board",
+}
 
 
 def _items(entries, active):
@@ -37,7 +44,8 @@ def inbox_count_for(user) -> int:
     offers = RequestOffer.objects.filter(
         request__requester=user, request__status=Request.Status.OPEN, status=RequestOffer.Status.PENDING
     ).count()
-    return claims + offers + unread_thread_count(user)
+    friends = FriendRequest.objects.filter(to_user=user, status=FriendRequest.Status.PENDING).count()
+    return claims + offers + friends + unread_thread_count(user)
 
 
 def nav(request):

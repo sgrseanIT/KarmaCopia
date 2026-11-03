@@ -275,11 +275,26 @@ then a coupon framed as unlocked by the user's Karma, at most once per request a
 per missed share. Promotions lists held coupons, ones the user can claim, and ones that
 need more Karma. 37 tests pass. `deploy/reseed.sh` refreshes the server's demo data.
 
-### Phase 3: Community surfaces
+### Phase 3: Community surfaces — DONE 2026-11-03
 - Local Sellers list, storefront, Food Banks (seeded, admin-editable).
 - Karma Network: friend requests, and Board/Requests filtered to friends.
 - Settings page.
 - Done when: step 6 works and a stranger can click through every nav item without hitting a dead end.
+
+Outcome: every drawer item now leads somewhere. Local Sellers has a filterable list of
+photo cards with a readable gradient scrim and rating counts (UI review item 11), and a
+storefront with a product grid; four sellers and ten products are seeded, read-only, with
+a note that ordering arrives with the pilot. Food Banks leads with "Needs now" chips, a
+map link, and an "I donated" action that logs a Donation and awards +20 Karma once per
+bank per day (item 12); an expired, unclaimed share shows "Donate it instead?" on its
+card and donating closes the share. Karma Network has friend requests with accept and
+decline, search by name or email, remove, and an invite link; when an invited user
+finishes Setup the inviter earns +5 and they become friends. Settings holds share
+radius, default visibility for new shares, add-as-you-go and notification preferences
+(stored now, emails come with the public launch). Every item card from someone else has
+a Report link that files a Report for the admin (item 13). A fifth demo user, Tom, is a
+neighbour with a pending friend request to Sean. 46 tests pass. Food bank needs are
+illustrative until real partner data replaces them.
 
 ### Phase 4: Polish for demo
 - Styling pass against the slides, empty states, error messages.
