@@ -17,8 +17,8 @@ sudo mkdir -p /opt/karmacopia/data/media
 sudo chown -R karmacopia:karmacopia /opt/karmacopia
 
 # Let the service user restart its own service from deploy.sh
-echo 'karmacopia ALL=(root) NOPASSWD: /bin/systemctl restart karmacopia, /bin/systemctl status karmacopia' \
-  | sudo tee /etc/sudoers.d/karmacopia
+printf 'Defaults:karmacopia !requiretty\nkarmacopia ALL=(root) NOPASSWD: /usr/bin/systemctl restart karmacopia.service\n' \
+  | sudo tee /etc/sudoers.d/karmacopia && sudo chmod 440 /etc/sudoers.d/karmacopia
 
 # Firewall
 sudo ufw allow from 192.168.4.0/24 to any port 8000 proto tcp

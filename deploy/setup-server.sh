@@ -20,9 +20,12 @@ mkdir -p "$APP_HOME/data/media"
 chown -R karmacopia:karmacopia "$APP_HOME"
 
 echo "== sudoers for service restarts"
-cat > /etc/sudoers.d/karmacopia <<'EOF'
-karmacopia ALL=(root) NOPASSWD: /usr/bin/systemctl restart karmacopia, /usr/bin/systemctl status karmacopia
+SYSTEMCTL=$(command -v systemctl)
+cat > /etc/sudoers.d/karmacopia <<EOF
+Defaults:karmacopia !requiretty
+karmacopia ALL=(root) NOPASSWD: $SYSTEMCTL restart karmacopia.service, /bin/systemctl restart karmacopia.service, /usr/bin/systemctl restart karmacopia.service
 EOF
+visudo -cf /etc/sudoers.d/karmacopia >/dev/null
 chmod 440 /etc/sudoers.d/karmacopia
 
 echo "== firewall"

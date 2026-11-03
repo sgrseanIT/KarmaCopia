@@ -23,5 +23,6 @@ echo "== collecting static files"
 uv run manage.py collectstatic --noinput
 
 echo "== restarting service"
-sudo systemctl restart karmacopia
-sudo systemctl --no-pager --lines=5 status karmacopia
+sudo -n /usr/bin/systemctl restart karmacopia.service
+sleep 2
+systemctl --no-pager --lines=5 status karmacopia.service || true
