@@ -309,9 +309,14 @@ home screen. The server runs on Postgres 17 (`deploy/setup-postgres.sh`); SQLite
 the development default. Sean set up the Cloudflare Tunnel from the dashboard to localhost:8000;
 `deploy/set-public-host.sh` then registered www.karmacopia.app and karmacopia.app with the
 app (allowed hosts, CSRF origins, secure cookies). The www hostname is live over HTTPS;
-the bare domain needs its own public hostname or a redirect in Cloudflare. Port 8000 was
-closed on the LAN once the tunnel carried all traffic, so the only way in is through
-Cloudflare (SSH on 22 stays LAN-only). 48 tests pass. README has a four-minute demo script.
+the bare domain got its own tunnel route the same evening. Port 8000 was closed on the
+LAN once the tunnel carried all traffic, so the only way in is through Cloudflare (SSH on
+22 stays LAN-only). Security pass after going public: demo users are never staff, the
+one-tap demo login refuses staff accounts, and the Django admin is a separate `admin`
+account whose generated password sits in `/opt/karmacopia/admin-password.txt` on the box
+(`manage.py ensure_admin`). Still recommended before investor use: Cloudflare Access in
+front of the site, a nightly reseed, an upload size cap, the open-redirect check on
+`next`, and rate limiting on sign-up and login. 50 tests pass.
 - Deploy to Sean's Debian machine (decided 2026-11-03): Postgres, gunicorn and Caddy, exposed over HTTPS with Tailscale Funnel or a Cloudflare Tunnel so the demo can be shown from a phone. The same box hosts the closed pilot afterwards. Development stays on the Windows machine.
 - Pulled forward and DONE (2026-11-03): the first LAN-only deployment is live at http://192.168.4.111:8000/ on the Debian 13 box "nomad". Gunicorn runs under systemd as the `karmacopia` service user from `/opt/karmacopia/app`, with SQLite and media under `/opt/karmacopia/data`, WhiteNoise for static files, and ufw allowing 8000 from 192.168.4.0/24 only. The server clones the private repo with its own read-only deploy key. Demo data is seeded and the demo user `sean` is a Django admin there. Everything is scripted under `deploy/`: `setup-server.sh` (root, idempotent) for first install, `deploy.sh` (as the service user) for updates. The sudo user for the box is `karmadev`, reached from the Windows machine as `ssh karmacopia`.
 
