@@ -1,9 +1,10 @@
 # Deploying to the Debian server
 
-Target: Sean's Debian machine on the LAN at 192.168.4.111, reached on port 8000.
-This is the first, LAN-only setup: gunicorn under systemd, SQLite, WhiteNoise for
-static files, Django serving uploaded media. A reverse proxy with HTTPS comes later
-with the public demo URL.
+Target: Sean's Debian machine at 192.168.4.111. Gunicorn under systemd on
+localhost:8000, Postgres, WhiteNoise for static files, Django serving uploaded media.
+Public traffic arrives through a Cloudflare Tunnel at https://www.karmacopia.app/;
+port 8000 is not open on the LAN any more, only SSH on 22. The first-install steps
+below still describe the LAN-only starting point, which is how a fresh box begins.
 
 ## One-time server setup (as a sudo user)
 
