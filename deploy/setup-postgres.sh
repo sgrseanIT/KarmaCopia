@@ -36,7 +36,7 @@ sed -i '/^DJANGO_DATABASE_URL=/d' "$ENV_FILE"
 echo "DJANGO_DATABASE_URL=postgres://$DB_USER:$DB_PASS@127.0.0.1:5432/$DB_NAME" >> "$ENV_FILE"
 
 echo "== migrate, seed, restart (as karmacopia)"
-su - karmacopia -c "cd $APP_HOME/app && export PATH=\$HOME/.local/bin:\$PATH && set -a && . $ENV_FILE && set +a && uv sync --frozen -q && uv run manage.py migrate --noinput -v 0 && uv run manage.py seed_demo && uv run manage.py shell -c \"from django.contrib.auth import get_user_model as g; g().objects.filter(username='sean').update(is_staff=True, is_superuser=True)\""
+su - karmacopia -c "cd $APP_HOME/app && export PATH=\$HOME/.local/bin:\$PATH && set -a && . $ENV_FILE && set +a && uv sync --frozen -q && uv run manage.py migrate --noinput -v 0 && uv run manage.py seed_demo && uv run manage.py ensure_admin --password-file $APP_HOME/admin-password.txt"
 systemctl restart karmacopia
 sleep 2
 code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/ || true)

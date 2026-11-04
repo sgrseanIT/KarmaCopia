@@ -650,3 +650,47 @@ def test_branded_404_page(client):
     resp = client.get("/no-such-page/")
     assert resp.status_code == 404
     assert b"Back to the Karma Board" in resp.content
+
+
+# ---------------------------------------------------------------------------
+# Admin hardening
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_demo_login_refuses_staff_and_hides_them_from_splash(client, settings):
+    settings.DEMO_LOGIN = True
+    sean = make_user("sean")
+    sean.is_staff = sean.is_superuser = True
+    sean.save()
+    make_user("diana")
+    assert client.get(reverse("demo_login", args=["sean"])).status_code == 404
+    resp = client.get(reverse("splash"))
+    assert b"/demo/diana/" in resp.content and b"/demo/sean/" not in resp.content
+
+
+@pytest.mark.django_db
+def test_ensure_admin_creates_admin_and_demotes_demo_users(tmp_path):
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    sean = make_user("sean")
+    sean.is_staff = sean.is_superuser = True
+    sean.save()
+    pw_file = tmp_path / "admin.txt"
+    out = StringIO()
+    call_command("ensure_admin", password_file=str(pw_file), stdout=out)
+    sean.refresh_from_db()
+    assert not sean.is_staff and not sean.is_superuser
+    admin = User.objects.get(username="admin")
+    assert admin.is_staff and admin.is_superuser
+    password = pw_file.read_text().strip()
+    assert len(password) >= 20 and admin.check_password(password)
+    assert password not in out.getvalue()
+    # Second run keeps the password unless rotated.
+    call_command("ensure_admin", password_file=str(pw_file), stdout=StringIO())
+    assert admin.check_password(pw_file.read_text().strip())
+    call_command("ensure_admin", password_file=str(pw_file), rotate=True, stdout=StringIO())
+    admin.refresh_from_db()
+    assert not admin.check_password(password)

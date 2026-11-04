@@ -33,7 +33,9 @@ uv run manage.py seed_demo
 Creates users `sean`, `diana`, `james`, `jessica` and a neighbour `tom` (password
 `karma1234`) with cupboards, open shares, a pending request, message threads, four
 Local Sellers, four Food Banks and grocer coupons. With `DJANGO_DEMO_LOGIN` on (the
-default in development) the splash page offers one-tap sign-in as any demo user.
+default in development) the splash page offers one-tap sign-in as any demo user. Demo
+users are never staff. For the Django admin run `uv run manage.py ensure_admin`, which
+creates the `admin` account and prints or files its password.
 
 ## Demo script (about four minutes)
 

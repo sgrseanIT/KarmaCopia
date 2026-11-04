@@ -76,7 +76,7 @@ uv run manage.py collectstatic --noinput -v 0
 if ! uv run manage.py shell -c "import sys; from django.contrib.auth import get_user_model as g; sys.exit(0 if g().objects.exists() else 1)" 2>/dev/null; then
   echo "-- seeding demo data"
   uv run manage.py seed_demo
-  # Make the demo user 'sean' an admin so /admin/ is reachable without a separate account.
-  uv run manage.py shell -c "from django.contrib.auth import get_user_model as g; g().objects.filter(username='sean').update(is_staff=True, is_superuser=True)"
 fi
+echo "-- admin account (password in $APP_HOME/admin-password.txt, readable by karmacopia and root)"
+uv run manage.py ensure_admin --password-file "$APP_HOME/admin-password.txt"
 echo "-- app setup complete"

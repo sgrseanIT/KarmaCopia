@@ -41,9 +41,14 @@ set -a; . /opt/karmacopia/karmacopia.env; set +a
 uv run manage.py migrate
 uv run manage.py collectstatic --noinput
 uv run manage.py seed_demo
-uv run manage.py createsuperuser
+uv run manage.py ensure_admin --password-file /opt/karmacopia/admin-password.txt
 exit
 ```
+
+The admin account is `admin`; its password is in `/opt/karmacopia/admin-password.txt`
+(readable by root and the service user). Rotate it with
+`uv run manage.py ensure_admin --rotate --password-file ...`. Demo users are never staff,
+and the one-tap demo login refuses any staff account.
 
 Back as the sudo user, install and start the service:
 

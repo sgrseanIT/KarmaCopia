@@ -105,7 +105,10 @@ def _demo_users():
         return []
     from django.contrib.auth import get_user_model
 
-    users = get_user_model().objects.filter(username__in=DEMO_USERNAMES).select_related("profile")
+    users = (
+        get_user_model().objects.filter(username__in=DEMO_USERNAMES, is_staff=False, is_superuser=False)
+        .select_related("profile")
+    )
     return sorted(users, key=lambda u: DEMO_USERNAMES.index(u.username))
 
 
@@ -122,6 +125,9 @@ def demo_login(request, username):
     from django.contrib.auth import get_user_model
 
     user = get_object_or_404(get_user_model(), username=username)
+    if user.is_staff or user.is_superuser:
+        # Never hand out a staff session without a password, whatever the seed did.
+        raise Http404
     login(request, user)
     return redirect(_next_url(request))
 
