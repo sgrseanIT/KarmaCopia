@@ -694,3 +694,75 @@ def test_ensure_admin_creates_admin_and_demotes_demo_users(tmp_path):
     call_command("ensure_admin", password_file=str(pw_file), rotate=True, stdout=StringIO())
     admin.refresh_from_db()
     assert not admin.check_password(password)
+
+
+# ---------------------------------------------------------------------------
+# Hardening: redirects, upload size, rate limits
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("nxt,expected", [
+    ("/cupboard/", "/cupboard/"),
+    ("//evil.example/x", "/board/"),
+    ("https://evil.example/", "/board/"),
+    ("javascript:alert(1)", "/board/"),
+    ("", "/board/"),
+])
+def test_next_parameter_cannot_leave_the_site(client, nxt, expected):
+    me = make_user("me")
+    share = make_share(make_user("giver"))
+    client.force_login(me)
+    resp = client.post(reverse("share_action", args=[share.pk, "take"]), {"next": nxt})
+    assert resp["Location"] == expected
+
+
+@pytest.mark.django_db
+def test_oversized_photo_is_rejected(client):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    me = make_user("me")
+    client.force_login(me)
+    import os
+    from io import BytesIO
+
+    from PIL import Image
+
+    # Random pixels do not compress, so a 1500 x 1500 PNG lands well over 5 MB.
+    buf = BytesIO()
+    Image.frombytes("RGB", (1500, 1500), os.urandom(1500 * 1500 * 3)).save(buf, "PNG")
+    assert buf.tell() > 5 * 1024 * 1024
+    big = SimpleUploadedFile("big.png", buf.getvalue(), content_type="image/png")
+    resp = client.post(reverse("share_create"), {"food_name": "Flour", "visibility": "neighbourhood", "photo": big})
+    assert resp.status_code == 200
+    assert "over 5 MB" in str(resp.context["form"].errors)
+    assert Share.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_signup_is_rate_limited(client, settings):
+    from django.core.cache import cache
+
+    cache.clear()
+    data = {"first_name": "A", "email": "a@example.com", "username": "u", "zip_code": "94501",
+            "password1": "x", "password2": "y"}  # invalid on purpose: no accounts created
+    for i in range(10):
+        assert client.post(reverse("signup"), data).status_code == 200
+    resp = client.post(reverse("signup"), data)
+    assert resp.status_code == 429 and resp["Retry-After"]
+    assert client.get(reverse("signup")).status_code == 200  # GET is not throttled
+    cache.clear()
+
+
+@pytest.mark.django_db
+def test_login_is_rate_limited_and_cloudflare_ip_is_used(client):
+    from django.core.cache import cache
+
+    cache.clear()
+    bad = {"username": "nobody", "password": "wrong"}
+    for _ in range(20):
+        assert client.post(reverse("login"), bad, HTTP_CF_CONNECTING_IP="203.0.113.5").status_code == 200
+    assert client.post(reverse("login"), bad, HTTP_CF_CONNECTING_IP="203.0.113.5").status_code == 429
+    # A different client is unaffected.
+    assert client.post(reverse("login"), bad, HTTP_CF_CONNECTING_IP="203.0.113.6").status_code == 200
+    cache.clear()

@@ -6,6 +6,15 @@ from .models import CupboardItem, FoodItem, Profile, Share
 
 User = get_user_model()
 
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+
+def check_image_size(upload):
+    """Reject uploads over MAX_IMAGE_BYTES; photos of food do not need more."""
+    if upload and getattr(upload, "size", 0) > MAX_IMAGE_BYTES:
+        raise forms.ValidationError("That image is over 5 MB. Please pick a smaller one.")
+    return upload
+
 
 class SignupForm(UserCreationForm):
     first_name = forms.CharField(label="First name", max_length=40)
@@ -78,6 +87,9 @@ class ShareForm(forms.ModelForm):
             "pickup_spot": forms.TextInput(attrs={"placeholder": "Porch cooler, front desk"}),
             "note": forms.TextInput(attrs={"placeholder": "Allergens, how it was stored"}),
         }
+
+    def clean_photo(self):
+        return check_image_size(self.cleaned_data.get("photo"))
 
     def save(self, owner, cupboard_item=None, commit=True):
         share = super().save(commit=False)
@@ -155,6 +167,9 @@ class ProfileForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance and self.instance.pk:
             self.fields["first_name"].initial = self.instance.user.first_name
+
+    def clean_avatar(self):
+        return check_image_size(self.cleaned_data.get("avatar"))
 
     def save(self, commit=True):
         profile = super().save(commit=commit)

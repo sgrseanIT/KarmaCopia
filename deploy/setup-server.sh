@@ -29,7 +29,9 @@ visudo -cf /etc/sudoers.d/karmacopia >/dev/null
 chmod 440 /etc/sudoers.d/karmacopia
 
 echo "== firewall"
-if command -v ufw >/dev/null; then
+if systemctl is-active --quiet cloudflared 2>/dev/null; then
+  echo "cloudflared is running; leaving ufw alone (traffic arrives through the tunnel)"
+elif command -v ufw >/dev/null; then
   ufw allow from "$LAN_CIDR" to any port 8000 proto tcp >/dev/null
   ufw status | grep -E "8000|Status" || true
 fi
@@ -39,10 +41,13 @@ cp "$HERE/setup-app.sh" "$APP_HOME/setup-app.sh"
 chown karmacopia:karmacopia "$APP_HOME/setup-app.sh"
 su - karmacopia -c "REPO_URL='$REPO_URL' bash $APP_HOME/setup-app.sh"
 
-echo "== systemd service"
+echo "== systemd service and nightly reseed timer"
 cp "$APP_HOME/app/deploy/karmacopia.service" /etc/systemd/system/karmacopia.service
+cp "$APP_HOME/app/deploy/karmacopia-reseed.service" /etc/systemd/system/karmacopia-reseed.service
+cp "$APP_HOME/app/deploy/karmacopia-reseed.timer" /etc/systemd/system/karmacopia-reseed.timer
 systemctl daemon-reload
 systemctl enable --now karmacopia >/dev/null
+systemctl enable --now karmacopia-reseed.timer >/dev/null
 systemctl restart karmacopia
 sleep 2
 systemctl --no-pager --lines=3 status karmacopia || true

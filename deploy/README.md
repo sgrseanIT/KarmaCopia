@@ -61,6 +61,22 @@ sudo systemctl status karmacopia
 
 Open http://192.168.4.111:8000/ from any device on the LAN.
 
+## Nightly reseed
+
+`karmacopia-reseed.timer` runs `reseed.sh` at about 03:30 every night so whatever the
+public left on the demo board is wiped back to the seeded state. `setup-server.sh`
+installs it; check it with `systemctl list-timers karmacopia-reseed.timer` and run it by
+hand with `sudo systemctl start karmacopia-reseed.service`.
+
+## Abuse limits
+
+The app rate-limits sign-up (10 per hour per client), login (20 per 15 minutes) and the
+demo login (60 per 10 minutes) using Django's cache; counts are per gunicorn worker, so
+treat them as approximate. For a firmer line, add a Cloudflare rate-limiting rule on
+`/signup/` and `/login/` and turn on Bot Fight Mode. To restrict the whole site to
+invited people (an investor demo), put a Cloudflare Access policy with email one-time
+codes in front of the hostname; no app change needed.
+
 ## Updating
 
 ```bash

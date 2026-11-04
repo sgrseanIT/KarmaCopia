@@ -1,0 +1,10 @@
+[Unit]
+Description=Reset the Karmacopia demo data every night
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

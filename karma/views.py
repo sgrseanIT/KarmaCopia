@@ -2,9 +2,13 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import LoginView
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+
+from .throttle import throttle
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -64,8 +68,13 @@ def _render_modal_or_page(request, partial, page, ctx):
 
 
 def _next_url(request, default="board"):
+    """A safe local redirect target: same host only, never protocol-relative."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
     nxt = request.POST.get("next") or request.GET.get("next")
-    return nxt if nxt and nxt.startswith("/") else reverse(default)
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return nxt
+    return reverse(default)
 
 
 class Viewer:
@@ -118,6 +127,16 @@ def splash(request):
     return render(request, "karma/splash.html", {"demo_users": _demo_users()})
 
 
+class ThrottledLoginView(LoginView):
+    template_name = "karma/login.html"
+    redirect_authenticated_user = True
+
+    @method_decorator(throttle("login", limit=20, window_seconds=900))
+    def dispatch(self, request, *args, **kwargs):
+        return super().dispatch(request, *args, **kwargs)
+
+
+@throttle("demo", limit=60, window_seconds=600, methods=("GET", "POST"))
 def demo_login(request, username):
     """Sign in as one of the seeded demo users without a password (DEMO_LOGIN only)."""
     if not settings.DEMO_LOGIN or username not in DEMO_USERNAMES:
@@ -132,6 +151,7 @@ def demo_login(request, username):
     return redirect(_next_url(request))
 
 
+@throttle("signup", limit=10, window_seconds=3600)
 def signup(request):
     if request.user.is_authenticated:
         return redirect("board")
