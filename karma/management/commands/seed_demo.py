@@ -52,14 +52,14 @@ SELLERS = [
 PRODUCTS = [
     ("alias-cupcakes", "Raspberry buttercream", "Chocolate cupcakes, raspberry buttercream.", 15, "dozen", "img/food/cupcakes.jpg"),
     ("alias-cupcakes", "Vanilla bean", "Classic vanilla with Madagascar bean frosting.", 12, "dozen", "img/food/chocolate-cupcakes.jpg"),
-    ("alias-cupcakes", "Gluten-free lemon", "Almond flour, lemon curd centre.", 18, "dozen", "img/food/_bakery.jpg"),
+    ("alias-cupcakes", "Gluten-free lemon", "Almond flour, lemon curd centre.", 18, "dozen", "img/food/lemon-cupcakes.jpg"),
     ("stephens-cakes", "Celebration cake", "8 inch, serves 12. Two days notice.", 45, "each", "img/food/cake.jpg"),
     ("stephens-cakes", "Brownies", "Fudgy, walnuts optional.", 14, "dozen", "img/food/brownies.jpg"),
     ("aunt-maes-bakery", "Sourdough loaf", "Naturally leavened, baked Saturdays.", 9, "loaf", "img/food/bread.jpg"),
     ("aunt-maes-bakery", "Oatmeal cookies", "Soft, with raisins.", 8, "dozen", "img/food/cookies.jpg"),
     ("aunt-maes-bakery", "Seasonal pie", "Apple or pumpkin this month.", 22, "each", "img/food/pie-slice.jpg"),
     ("grimleys-shop", "Dill pickles", "Quart jar, garlic forward.", 9, "jar", "img/food/pickles.jpg"),
-    ("grimleys-shop", "Heirloom tomato jam", "Half pint.", 7, "jar", "img/food/heirloom-tomatoes.jpg"),
+    ("grimleys-shop", "Heirloom tomato jam", "Half pint.", 7, "jar", "img/food/tomato-jam.jpg"),
 ]
 # name, slug, address, zip, website, hours, needs, image
 FOODBANKS = [

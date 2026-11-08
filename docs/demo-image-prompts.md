@@ -124,6 +124,15 @@ a demo, so they should read as a category rather than one food.
 > Same style. A bunch of fresh carrots with the green tops still on, tied with string, a
 > little soil still on them, on pale wood. Overhead view.
 
+## Still wanted (2026-11-08)
+
+All twenty prompts above were generated and are in `static/img/food/`. One stock photo
+remains wrong:
+
+**potatoes.jpg** (James's Cupboard; the current file shows a market stall, not potatoes)
+> Same style. Five or six whole unwashed potatoes with earthy brown skins, a little soil
+> still on them, on pale wood. Overhead view.
+
 ## After generating
 
 Send the files to the Claude Code session, or copy them into `static/img/food/` yourself.
