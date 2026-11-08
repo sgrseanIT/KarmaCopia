@@ -124,12 +124,12 @@ a demo, so they should read as a category rather than one food.
 > Same style. A bunch of fresh carrots with the green tops still on, tied with string, a
 > little soil still on them, on pale wood. Overhead view.
 
-## Still wanted (2026-11-08)
+## Status (2026-11-08)
 
-All twenty prompts above were generated and are in `static/img/food/`. One stock photo
-remains wrong:
+All twenty prompts above were generated and are in `static/img/food/`, plus one extra that
+replaced a stock photo of a market stall:
 
-**potatoes.jpg** (James's Cupboard; the current file shows a market stall, not potatoes)
+**potatoes.jpg** (James's Cupboard)
 > Same style. Five or six whole unwashed potatoes with earthy brown skins, a little soil
 > still on them, on pale wood. Overhead view.
 
