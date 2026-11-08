@@ -34,14 +34,19 @@ uv run manage.py seed_demo
 Creates users `sean`, `diana`, `james`, `jessica` and a neighbour `tom` (password
 `karma1234`) with cupboards, open shares, a pending request, message threads, four
 Local Sellers, four Food Banks and grocer coupons. With `DJANGO_DEMO_LOGIN` on (the
-default in development) the splash page offers one-tap sign-in as any demo user. Demo
+default in development) the homepage and the `/start/` screen offer one-tap sign-in as any demo user. Demo
 users are never staff. For the Django admin run `uv run manage.py ensure_admin`, which
 creates the `admin` account and prints or files its password.
 
 ## Demo script (about four minutes)
 
 Open the app on a phone or at phone width. Use two browsers, or one and log out between
-users; the demo buttons on the splash page sign you in with one tap.
+users; the demo buttons at the foot of the homepage (and on `/start/`) sign you in with one tap.
+
+The public homepage at `/` (`karma/templates/karma/home.html`, `static/css/home.css`)
+carries the mission for investors and first-time visitors. Its three photos live in
+`static/img/home/` as `hero.jpg` (4:5, 1000×1250), `food-back.jpg` and `community-back.jpg`
+(both 4:3, 1200×900); replace the files to change them. Set `KARMACOPIA_CONTACT_EMAIL` to show a founder contact link.
 
 1. **As Sean.** The Karma Board: items from neighbours sorted by what expires first,
    the ask bar at the top, his score in the corner. Tap Diana's tomatoes, read the

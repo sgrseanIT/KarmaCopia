@@ -10,6 +10,7 @@
   <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  {% block extra_head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% if user.is_authenticated %}app{% else %}anon{% endif %}{% endblock %}">
 {% include "karma/_icons.html" %}
@@ -48,9 +49,11 @@
   </header>
 {% endif %}
 
+{% block before_main %}{% endblock %}
 <main>
   {% block content %}{% endblock %}
 </main>
+{% block after_main %}{% endblock %}
 
 {% if user.is_authenticated %}
   <nav class="tabbar" aria-label="Primary">

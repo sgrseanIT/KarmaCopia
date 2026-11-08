@@ -43,9 +43,12 @@ ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1')
 
 CSRF_TRUSTED_ORIGINS = env_list('DJANGO_CSRF_TRUSTED_ORIGINS')
 
-# One-tap "try the demo as Sean" buttons on the splash page. On by default in
+# One-tap "try the demo as Sean" buttons on the homepage and /start/. On by default in
 # development; set DJANGO_DEMO_LOGIN=1 on a demo server, never on a real one.
 DEMO_LOGIN = env_bool('DJANGO_DEMO_LOGIN', DEBUG)
+
+# Shown on the public homepage as "Talk to the founder". Leave unset to show no address.
+CONTACT_EMAIL = env('KARMACOPIA_CONTACT_EMAIL', '')
 
 # Serve uploaded media from Django itself. Fine for the LAN demo; a reverse proxy
 # takes this over when the app gets a public URL.
@@ -196,7 +199,7 @@ LOGGING = {
 
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'board'
-LOGOUT_REDIRECT_URL = 'splash'
+LOGOUT_REDIRECT_URL = 'home'
 
 
 # Email

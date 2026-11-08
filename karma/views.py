@@ -10,6 +10,7 @@ from django.utils.decorators import method_decorator
 
 from .throttle import throttle
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
@@ -121,7 +122,27 @@ def _demo_users():
     return sorted(users, key=lambda u: DEMO_USERNAMES.index(u.username))
 
 
+def home(request):
+    """Public homepage: the mission first, then a way into the app."""
+    if request.user.is_authenticated:
+        return redirect("board")
+    points, reason = KarmaEvent.POINTS, KarmaEvent.Reason
+    ctx = {
+        "demo_users": _demo_users(),
+        "contact_email": settings.CONTACT_EMAIL,
+        "og_image": request.build_absolute_uri(static("img/home/hero.jpg")),
+        "karma_rules": [
+            ("Share food with a neighbour", points[reason.SHARE_GIVEN]),
+            ("Take food from a neighbour", points[reason.SHARE_TAKEN]),
+            ("Fill someone's request", points[reason.REQUEST_FULFILLED]),
+            ("Give to a food bank", points[reason.FOODBANK_DONATION]),
+        ],
+    }
+    return render(request, "karma/home.html", ctx)
+
+
 def splash(request):
+    """Sign up, log in, or pick a demo neighbour. Reached from the homepage."""
     if request.user.is_authenticated:
         return redirect("board")
     return render(request, "karma/splash.html", {"demo_users": _demo_users()})

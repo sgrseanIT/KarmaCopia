@@ -1,0 +1,321 @@
+{% extends "karma/base.html" %}
+{% load static %}
+
+{% block title %}Karmacopia: bring food back to the community{% endblock %}
+{% block body_class %}home{% endblock %}
+
+{% block extra_head %}
+  <meta name="description" content="Karmacopia is a neighbourhood board for surplus food. Bring food back to the community, and community back to food.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Karmacopia: bring food back to the community, and community back to food">
+  <meta property="og:description" content="A neighbourhood board where people share the food they will not use, ask for what they are short on, and earn Karma for giving.">
+  <meta property="og:image" content="{{ og_image }}">
+  <link rel="stylesheet" href="{% static 'css/home.css' %}">
+{% endblock %}
+
+{% block before_main %}
+  <header class="hp-nav">
+    <div class="hp-wrap hp-nav-row">
+      <a class="wordmark on-light" href="{% url 'home' %}">Karmacopia</a>
+      <nav class="hp-nav-links" aria-label="Sections">
+        <a href="#mission">Mission</a>
+        <a href="#how">How it works</a>
+        <a href="#status">Where we are</a>
+      </nav>
+      <div class="hp-nav-actions">
+        <a class="btn btn-text btn-small" href="{% url 'login' %}">Log in</a>
+        <a class="btn btn-primary btn-small" href="{% url 'splash' %}">{% if demo_users %}Try the demo{% else %}Get started{% endif %}</a>
+      </div>
+    </div>
+  </header>
+{% endblock %}
+
+{% block content %}
+  <section class="hp-hero">
+    <div class="hp-wrap hp-hero-grid">
+      <div class="hp-hero-copy">
+        <p class="hp-eyebrow">Our mission</p>
+        <h1>Bring food back to the community, <span>and community back to food.</span></h1>
+        <p class="hp-lede">
+          Karmacopia is a neighbourhood board for surplus food. People share what they will
+          not use, ask for what they are short on, and earn Karma for giving. Good food gets
+          eaten, and neighbours get to know each other.
+        </p>
+        <div class="hp-cta-row">
+          <a class="btn btn-primary btn-lg" href="{% url 'splash' %}">{% if demo_users %}Try the live demo{% else %}Get started{% endif %}</a>
+          <a class="btn btn-outline-dark btn-lg" href="#how">How it works</a>
+        </div>
+        {% if demo_users %}<p class="hp-note">A working product, not a mockup. One tap, no sign-up.</p>{% endif %}
+      </div>
+      <div class="hp-hero-art">
+        <img class="hp-photo" src="{% static 'img/home/hero.jpg' %}" width="1000" height="1250" alt="A neighbour passing a covered dish over a garden fence" fetchpriority="high">
+        <div class="hp-float hp-float-share" aria-hidden="true">
+          <img src="{% static 'img/food/heirloom-tomatoes.jpg' %}" alt="" width="56" height="56">
+          <div>
+            <strong>Heirloom tomatoes</strong>
+            <span>3 to share · expires in 2 days · 0.3 mi</span>
+          </div>
+        </div>
+        <div class="hp-float hp-float-karma" aria-hidden="true">+10 Karma</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="hp-section" id="why">
+    <div class="hp-wrap">
+      <p class="hp-eyebrow">Why it matters</p>
+      <h2>America wastes 29% of its food. Most of it is thrown out at home.</h2>
+      <div class="hp-stats">
+        <div class="hp-stat">
+          <div class="num">70M tons</div>
+          <p>of US food went unsold or uneaten in 2024, worth $380 billion. Households are the largest single source.</p>
+        </div>
+        <div class="hp-stat">
+          <div class="num">$2,913</div>
+          <p>a year thrown away by a family of four. About $56 a week, or 11% of what they spend on food.</p>
+        </div>
+        <div class="hp-stat">
+          <div class="num">1B meals</div>
+          <p>wasted every day worldwide. Food loss and waste produce 8 to 10% of global greenhouse gas.</p>
+        </div>
+      </div>
+      <p class="hp-sources">
+        Sources: ReFED, Progress on the Plate, April 2026 · US EPA, Estimating the Cost of Food
+        Waste to American Consumers, April 2025 · UNEP Food Waste Index Report 2024
+      </p>
+      <p class="hp-pull">
+        The waste is in our kitchens, and so is the fix. The person who could use that loaf
+        lives a few doors away.
+      </p>
+    </div>
+  </section>
+
+  <section class="hp-section hp-tint" id="mission">
+    <div class="hp-wrap">
+      <p class="hp-eyebrow">Two halves of one mission</p>
+      <div class="hp-pair">
+        <div class="hp-pair-art">
+          <img class="hp-photo" src="{% static 'img/home/food-back.jpg' %}" width="1200" height="900" alt="Groceries left on a porch, a box handed to a food bank volunteer, and carrots passed between neighbours" loading="lazy">
+        </div>
+        <div class="hp-pair-copy">
+          <h2>Food back to the community</h2>
+          <p>
+            Surplus should feed the street it was bought on. A spare loaf or a glut of
+            tomatoes goes to a neighbour before it spoils, with whatever expires soonest
+            shown first.
+          </p>
+          <ul class="hp-ticks">
+            <li>Neighbours ask for what they are short on, and whoever has it answers with one tap.</li>
+            <li>Nearby food banks list what they need now. A drop-off earns the most Karma of all.</li>
+            <li>Home bakers and growers get a shop window on their own street.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="hp-pair hp-pair-flip">
+        <div class="hp-pair-art">
+          <img class="hp-photo" src="{% static 'img/home/community-back.jpg' %}" width="1200" height="900" alt="Neighbours sharing a long table and a grill at a block party" loading="lazy">
+        </div>
+        <div class="hp-pair-copy">
+          <h2>Community back to food</h2>
+          <p>
+            Food used to be how neighbours knew each other. A shared jar of pickles is a
+            reason to knock on a door, and Karmacopia makes that first knock easy.
+          </p>
+          <ul class="hp-ticks">
+            <li>Karma rewards giving more than taking, so generosity is visible and the board stays stocked.</li>
+            <li>A Karma Network of friends and neighbours grows one hand-off at a time.</li>
+            <li>Every hand-off is arranged between two people, and the pickup spot stays private until the giver confirms.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="hp-section" id="how">
+    <div class="hp-wrap hp-how">
+      <div class="hp-how-copy">
+        <p class="hp-eyebrow">How it works</p>
+        <h2>A neighbourhood board for surplus food, with Karma that keeps it fair.</h2>
+        <ol class="hp-steps">
+          <li>
+            <span class="n">1</span>
+            <p><strong>Share</strong> what you will not use. One tap from your Cupboard, photo optional.</p>
+          </li>
+          <li>
+            <span class="n">2</span>
+            <p><strong>Take</strong> from neighbours. Items expiring soonest come first. Giving earns Karma, taking spends a little.</p>
+          </li>
+          <li>
+            <span class="n">3</span>
+            <p><strong>Ask</strong> when you are short. Neighbours who have it tap once. If nobody does, your Karma unlocks a grocer offer instead.</p>
+          </li>
+        </ol>
+        <ul class="hp-rules" aria-label="How Karma is earned and spent">
+          {% for label, points in karma_rules %}
+            <li><span class="pts {% if points < 0 %}neg{% endif %}">{{ points|stringformat:"+d" }}</span>{{ label }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div class="hp-phone" role="img" aria-label="The Karma Board on a phone: an ask bar, filter chips and a grid of food tiles showing quantity, expiry and distance">
+        <div class="ph-bar">
+          <span class="ph-menu"></span>
+          <span class="ph-title">Karma Board</span>
+          <span class="ph-score">281</span>
+        </div>
+        <div class="ph-body">
+          <div class="ph-ask">What do you need today?</div>
+          <div class="ph-chips">
+            <span class="chip active">All</span><span class="chip">Expiring soon</span><span class="chip">Nearby</span>
+          </div>
+          <div class="ph-grid">
+            <div class="tile urgent" style="background-image:url('{% static 'img/food/heirloom-tomatoes.jpg' %}')">
+              <div class="tile-top"><div class="pills"><span class="pill pill-urgent">expires today</span></div><span class="ph-av a">D</span></div>
+              <div class="label"><div class="name">Tomatoes</div><div class="meta"><span>3</span><span>0.3 mi</span></div></div>
+            </div>
+            <div class="tile" style="background-image:url('{% static 'img/food/bread.jpg' %}')">
+              <div class="tile-top"><div class="pills"><span class="pill">2 days</span></div><span class="ph-av b">J</span></div>
+              <div class="label"><div class="name">Sourdough</div><div class="meta"><span>1 loaf</span><span>0.5 mi</span></div></div>
+            </div>
+            <div class="tile" style="background-image:url('{% static 'img/food/mango.jpg' %}')">
+              <div class="tile-top"><div class="pills"><span class="pill">3 days</span></div><span class="ph-av c">S</span></div>
+              <div class="label"><div class="name">Mangos</div><div class="meta"><span>2 ripe</span><span>0.2 mi</span></div></div>
+            </div>
+            <div class="tile" style="background-image:url('{% static 'img/food/cookies.jpg' %}')">
+              <div class="tile-top"><div class="pills"><span class="pill">5 days</span></div><span class="ph-av d">T</span></div>
+              <div class="label"><div class="name">Cookies</div><div class="meta"><span>1 dozen</span><span>0.8 mi</span></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="ph-tabs">
+          <span class="on"><svg class="icon"><use href="#i-home"/></svg>Board</span>
+          <span><svg class="icon"><use href="#i-box"/></svg>Cupboard</span>
+          <span><svg class="icon"><use href="#i-inbox"/></svg>Inbox</span>
+          <span><svg class="icon"><use href="#i-person"/></svg>Me</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="hp-section hp-tint" id="who">
+    <div class="hp-wrap">
+      <p class="hp-eyebrow">Who it serves</p>
+      <h2>Everyone with a place at the table.</h2>
+      <div class="hp-cards">
+        <div class="hp-card">
+          <svg class="icon"><use href="#i-people"/></svg>
+          <h3>Neighbours</h3>
+          <p>Spend less, waste less, and meet the people next door.</p>
+        </div>
+        <div class="hp-card">
+          <svg class="icon"><use href="#i-bank"/></svg>
+          <h3>Food banks</h3>
+          <p>Tell the neighbourhood what is needed this week, and receive it.</p>
+        </div>
+        <div class="hp-card">
+          <svg class="icon"><use href="#i-store"/></svg>
+          <h3>Local sellers</h3>
+          <p>Home bakers and growers reach customers within walking distance.</p>
+        </div>
+        <div class="hp-card">
+          <svg class="icon"><use href="#i-tag"/></svg>
+          <h3>Grocers</h3>
+          <p>Reward the households that waste least, at the moment they need something.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="hp-section hp-dark" id="commitments">
+    <div class="hp-wrap">
+      <p class="hp-eyebrow">Our commitments</p>
+      <h2>Doing right by the people who share.</h2>
+      <div class="hp-commit">
+        <div>
+          <h3>Sharing is free</h3>
+          <p>Giving and taking between neighbours costs nothing. The business is built on grocer offers and local sellers, not on the food people give each other.</p>
+        </div>
+        <div>
+          <h3>Safety on every item</h3>
+          <p>Packaged or homemade, sealed or opened, and the best-by date are shown before anyone says yes. Every listing can be reported.</p>
+        </div>
+        <div>
+          <h3>Privacy by default</h3>
+          <p>Pickup spots stay approximate until the giver confirms a hand-off. Nobody's address is on the board.</p>
+        </div>
+        <div>
+          <h3>Impact you can check</h3>
+          <p>Every completed share is counted in pounds of food, meals and CO<sub>2</sub>e. The figures are estimates today, and pilot data replaces them.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="hp-section" id="status">
+    <div class="hp-wrap">
+      <p class="hp-eyebrow">Where we are</p>
+      <h2>The product is built. Next comes one neighbourhood, measured.</h2>
+      <div class="hp-status">
+        <div class="hp-status-col">
+          <h3>Done · November 2026</h3>
+          <ul>
+            <li>Working web app, deployed and open to try</li>
+            <li>Share, take, request, offer, messaging, Karma ledger and grocer coupons</li>
+            <li>Trust facts and private pickup on every item</li>
+            <li>Automated tests on the Karma and hand-off rules</li>
+          </ul>
+        </div>
+        <div class="hp-status-col">
+          <h3>Next · neighbourhood pilot</h3>
+          <ul>
+            <li>One neighbourhood of households who already see each other</li>
+            <li>Measured on match rate, time to match and 30-day retention</li>
+            <li>Food kept out of the bin, counted share by share</li>
+            <li>Weekly read-outs to partners and investors</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="hp-section hp-final" id="start">
+    <div class="hp-wrap">
+      {% if demo_users %}
+        <h2>Try it as a neighbour. One tap, no sign-up.</h2>
+        <div class="demo-row">
+          {% for u in demo_users %}
+            <a class="demo-user" href="{% url 'demo_login' u.username %}">
+              <img class="avatar" src="{{ u.profile.avatar_url }}" alt="">
+              <span>{{ u.profile.display_name }}</span>
+            </a>
+          {% endfor %}
+        </div>
+        <p class="hp-final-alt">or <a href="{% url 'signup' %}">sign up</a> · <a href="{% url 'login' %}">log in</a></p>
+      {% else %}
+        <h2>Pull up a chair.</h2>
+        <div class="hp-cta-row center">
+          <a class="btn btn-light btn-lg" href="{% url 'signup' %}">Sign up</a>
+          <a class="btn btn-outline btn-lg" href="{% url 'login' %}">Log in</a>
+        </div>
+      {% endif %}
+      <p class="hp-investor">
+        Investing in food and community?
+        {% if contact_email %}
+          <a href="mailto:{{ contact_email }}">Talk to Sean Carty, founder</a>.
+        {% else %}
+          Sean Carty, founder, would like to hear from you.
+        {% endif %}
+      </p>
+    </div>
+  </section>
+{% endblock %}
+
+{% block after_main %}
+  <footer class="hp-footer">
+    <div class="hp-wrap hp-footer-row">
+      <span>© {% now "Y" %} Karmacopia</span>
+      <span class="hp-footer-tag">Bring food back to the community, and community back to food.</span>
+      <span><a href="{% url 'login' %}">Log in</a> · <a href="{% url 'signup' %}">Sign up</a></span>
+    </div>
+  </footer>
+{% endblock %}

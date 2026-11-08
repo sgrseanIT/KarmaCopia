@@ -233,6 +233,38 @@ def test_demo_login_only_when_enabled(client, settings):
 
 
 @pytest.mark.django_db
+def test_home_is_public_and_leads_to_the_sign_in_screen(client, settings):
+    settings.DEMO_LOGIN = False
+    settings.CONTACT_EMAIL = ""
+    resp = client.get("/")
+    assert resp.status_code == 200
+    html = resp.content.decode()
+    assert "Bring food back to the community" in html
+    assert "community back to food" in html
+    assert f'href="{reverse("splash")}"' in html and f'href="{reverse("login")}"' in html
+    # Karma rules on the page come from the ledger's own point values.
+    assert "+10" in html and "-5" in html and "+20" in html
+    assert "/demo/" not in html and "mailto:" not in html
+
+
+@pytest.mark.django_db
+def test_home_offers_demo_neighbours_and_founder_contact_when_configured(client, settings):
+    settings.DEMO_LOGIN = True
+    settings.CONTACT_EMAIL = "founder@example.com"
+    make_user("diana")
+    html = client.get(reverse("home")).content.decode()
+    assert "/demo/diana/" in html
+    assert "mailto:founder@example.com" in html
+
+
+@pytest.mark.django_db
+def test_home_sends_signed_in_users_to_the_board(client):
+    client.force_login(make_user("sean"))
+    resp = client.get(reverse("home"))
+    assert resp.status_code == 302 and resp["Location"] == reverse("board")
+
+
+@pytest.mark.django_db
 def test_anonymous_sees_splash_and_is_redirected_from_app(client):
     assert client.get(reverse("splash")).status_code == 200
     resp = client.get(reverse("board"))
