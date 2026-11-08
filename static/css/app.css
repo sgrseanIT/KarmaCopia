@@ -86,7 +86,7 @@ hr { border: 0; border-top: 1px solid var(--kc-line); margin: 8px 0; }
 }
 .drawer-header {
   padding: 24px 16px 16px; min-height: 140px;
-  background: linear-gradient(150deg, var(--kc-blue-dark), var(--kc-blue) 55%, var(--kc-blue-light));
+  background: linear-gradient(rgba(27, 27, 27, 0.1), rgba(27, 27, 27, 0.6)), var(--kc-blue) url("../img/drawer-header.jpg") center / cover;
   display: flex; flex-direction: column; justify-content: flex-end;
 }
 .drawer nav { padding: 8px 0; }
