@@ -28,8 +28,8 @@ body.home [id] { scroll-margin-top: 76px; }
 /* Type */
 :where(body.home) h1, :where(body.home) h2 { font-family: var(--hp-display); font-weight: 400; letter-spacing: -0.01em; line-height: 1.08; margin: 0; text-wrap: balance; font-variation-settings: "SOFT" 60; }
 :where(body.home) h1 { font-size: clamp(38px, 5.4vw, 66px); }
-body.home h1 span { color: var(--kc-blue); font-weight: 500; font-style: italic; }
-.hp-pull, .hp-float-karma { font-family: var(--hp-display); }
+body.home h1 span { color: var(--kc-blue); font-weight: 600; }
+.hp-pull { font-family: var(--hp-display); }
 :where(body.home) h2 { font-size: clamp(28px, 3.4vw, 42px); max-width: 22em; }
 :where(body.home) h3 { font-size: 18px; font-weight: 700; color: inherit; text-transform: none; letter-spacing: 0; margin: 0 0 6px; }
 :where(body.home) p { margin: 0; }
@@ -65,7 +65,7 @@ body.home .btn-outline-dark:hover { background: #fff; }
 .hp-float-share img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex: none; }
 .hp-float-share strong { display: block; font-size: 15px; font-weight: 500; }
 .hp-float-share span { color: var(--hp-muted); }
-.hp-float-karma { right: 0; top: 28px; padding: 8px 16px; background: var(--hp-green); color: #fff; font-weight: 600; font-style: italic; font-size: 21px; }
+.hp-float-karma { right: 0; top: 28px; padding: 8px 16px; background: var(--hp-green); color: #fff; font-weight: 700; font-style: italic; font-size: 20px; }
 @media (min-width: 900px) {
   .hp-hero { padding: 72px 0 48px; }
   .hp-hero-grid { grid-template-columns: 1.15fr 0.85fr; gap: 64px; }

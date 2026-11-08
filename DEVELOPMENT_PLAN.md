@@ -112,7 +112,8 @@ Karma rules for the PoC (simple, tunable later):
 
 Visual language from the mockups: Roboto (fonts are in `Fonts/`), blue app bar
 (#2A6DB0-ish), white cards, photo-backed tiles with name overlay, bold italic Karma
-number next to the avatar, paisley/tie-dye header art. The PoC should look like the
+number next to the avatar. The mockups' paisley/tie-dye header art was dropped on 2026-11-08
+(the file was a watermarked stock preview); the drawer header is a blue gradient. The PoC should look like the
 slides at phone width and simply widen on desktop.
 
 ## 5a. UI/UX review of the 2017 mockups
