@@ -8,3 +8,6 @@ __pycache__/
 !deploy/*.env.example
 .pytest_cache/
 staticfiles/
+
+# Founder-only notes: never committed, never in the data room
+docs/private/
