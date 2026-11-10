@@ -971,3 +971,42 @@ def test_household_shares_are_not_suggested_as_alternatives():
     theirs = make_share(neighbour, "Milk")
     food = FoodItem.objects.get(name="Milk")
     assert [s.pk for s in services.alternatives_for(food, me)] == [theirs.pk]
+
+
+# ---------------------------------------------------------------------------
+# Food catalog seed
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_seed_catalog_loads_only_the_food_catalog_and_is_repeatable(client):
+    from django.core.management import call_command
+
+    from karma.models import Product
+
+    call_command("seed_catalog", verbosity=0)
+    first = list(FoodItem.objects.values_list("pk", "name", "category", "image", "is_common"))
+    assert first and FoodItem.objects.filter(is_common=True).exists()
+    for model in (User, Share, Seller, Product, FoodBank, Coupon):
+        assert not model.objects.exists()
+
+    call_command("seed_catalog", verbosity=0)
+    assert list(FoodItem.objects.values_list("pk", "name", "category", "image", "is_common")) == first
+
+    # A new sign-up on a catalog-only database gets the Setup checklist.
+    client.force_login(make_user("newbie", setup_done=False))
+    body = client.get(reverse("setup")).content.decode()
+    assert "Flour" in body and "Olive Oil" in body
+
+
+@pytest.mark.django_db
+def test_seed_demo_still_builds_the_demo_neighbourhood(settings, tmp_path):
+    from django.core.management import call_command
+
+    settings.MEDIA_ROOT = tmp_path
+    call_command("seed_demo", stdout=open(tmp_path / "out.txt", "w"))
+    assert set(User.objects.values_list("username", flat=True)) == {"sean", "diana", "james", "jessica", "tom"}
+    assert FoodItem.objects.filter(is_common=True).count() == 14
+    assert Share.objects.filter(status=Share.Status.OPEN).count() == 8
+    assert Seller.objects.count() == 4 and FoodBank.objects.count() == 4 and Coupon.objects.count() == 4
+    assert KarmaEvent.score_for(User.objects.get(username="sean")) == 281

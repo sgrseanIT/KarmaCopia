@@ -1,7 +1,7 @@
 """Create the demo neighbourhood: four users, their cupboards, open shares and Karma.
 
-Re-runnable. The four demo accounts are deleted and recreated each time; other users
-and the food catalog are left alone.
+Re-runnable. The demo accounts are deleted and recreated each time; other users are left
+alone. The food catalog comes from the seed_catalog command, which this one calls.
 """
 
 from datetime import timedelta
@@ -9,6 +9,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
+from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
@@ -69,40 +70,6 @@ FOODBANKS = [
     ("South Hayward Parish", "south-hayward-parish", "27287 Patrick Ave, Hayward, CA 94544", "94544", "https://southhaywardparish.org/", "Wed and Fri 10am to 1pm", "Canned soup, Baby formula, Toiletries", "img/banks/shp.jpg"),
 ]
 
-C = FoodItem.Category
-# name, category, image file under static/img/food (or "" for category fallback), common in Setup
-FOOD = [
-    ("Flour", C.PANTRY, "flour.jpg", True),
-    ("Sugar", C.PANTRY, "sugar.jpg", True),
-    ("Brown Sugar", C.PANTRY, "brown-sugar.jpg", False),
-    ("Butter", C.DAIRY, "butter.jpg", True),
-    ("Eggs", C.DAIRY, "eggs.jpg", True),
-    ("Milk", C.DAIRY, "milk.jpg", True),
-    ("Swiss Cheese", C.DAIRY, "swiss-cheese.jpg", False),
-    ("Olive Oil", C.PANTRY, "olive-oil.jpg", True),
-    ("Salt", C.PANTRY, "salt.jpg", True),
-    ("Pepper", C.PANTRY, "pepper.jpg", True),
-    ("Hot Sauce", C.PANTRY, "hot-sauce.jpg", True),
-    ("Rice", C.PANTRY, "rice.jpg", True),
-    ("Pasta", C.PANTRY, "pasta.jpg", True),
-    ("Mac & Cheese", C.PANTRY, "mac-and-cheese.jpg", False),
-    ("Onions", C.PRODUCE, "onions.jpg", True),
-    ("Garlic", C.PRODUCE, "garlic.jpg", True),
-    ("Tomatoes", C.PRODUCE, "tomatoes.jpg", False),
-    ("Carrots", C.PRODUCE, "carrots.jpg", False),
-    ("Spinach", C.PRODUCE, "spinach.jpg", False),
-    ("Mangos", C.PRODUCE, "mango.jpg", False),
-    ("Peppers", C.PRODUCE, "peppers.jpg", False),
-    ("Potatoes", C.PRODUCE, "potatoes.jpg", False),
-    ("Bread", C.BAKERY, "bread.jpg", True),
-    ("Cupcakes", C.BAKERY, "cupcakes.jpg", False),
-    ("Cookies", C.BAKERY, "cookies.jpg", False),
-    ("Pie", C.BAKERY, "pies.jpg", False),
-    ("Cake", C.BAKERY, "cake.jpg", False),
-    ("Donuts", C.BAKERY, "donuts.jpg", False),
-    ("Pickles", C.PREPARED, "pickles.jpg", False),
-]
-
 CUPBOARDS = {
     "sean": ["Flour", "Sugar", "Olive Oil", "Salt", "Pepper", "Hot Sauce", "Spinach", "Eggs"],
     "diana": ["Butter", "Milk", "Swiss Cheese", "Tomatoes", "Pickles", "Bread"],
@@ -155,18 +122,9 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         today = timezone.localdate()
 
-        # Food catalog: upsert so re-runs keep ids stable.
-        foods = {}
-        for name, category, image, common in FOOD:
-            item, _ = FoodItem.objects.update_or_create(
-                name=name,
-                defaults={
-                    "category": category,
-                    "image": f"img/food/{image}" if image else "",
-                    "is_common": common,
-                },
-            )
-            foods[name] = item
+        # The food catalog has its own command so an instance can have it without the demo.
+        call_command("seed_catalog", verbosity=0)
+        foods = {item.name: item for item in FoodItem.objects.all()}
 
         # Demo users: wipe and recreate.
         User.objects.filter(username__in=[u[0] for u in DEMO_USERS]).delete()

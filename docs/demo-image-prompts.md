@@ -136,6 +136,6 @@ replaced a stock photo of a market stall:
 ## After generating
 
 Send the files to the Claude Code session, or copy them into `static/img/food/` yourself.
-The remaining step is to point the `FOOD` table in `seed_demo.py` at the new file names
+The remaining step is to point the `FOOD` table in `seed_catalog.py` at the new file names
 (for example `("Spinach", C.PRODUCE, "spinach.jpg", False)`) and run `uv run manage.py
 seed_demo` locally, then `deploy/reseed.sh` on the server.

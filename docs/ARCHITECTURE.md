@@ -137,7 +137,7 @@ Start with the one in bold in each row.
 | `karma/throttle.py` | The rate-limit decorator. | `throttle`. |
 | `karma/admin.py` | Which tables appear in Django's admin and which columns they show. | Skim. |
 | `karma/templates/karma/` | One HTML file per page; files starting with `_` are fragments loaded into a page or a modal. | `base.html`, then `board.html`, `_tile.html`, `_share_detail.html`. |
-| `karma/management/commands/` | Command-line tools: `seed_demo` builds the demo neighbourhood, `ensure_admin` creates the admin account. | `seed_demo.py`, the data lists at the top. |
+| `karma/management/commands/` | Command-line tools: `seed_catalog` loads the food catalog and Setup staples, `seed_demo` builds the demo neighbourhood on top of it, `ensure_admin` creates the admin account. | `seed_catalog.py` for foods, `seed_demo.py` for the rest; the data lists are at the top of each. |
 | `karma/migrations/` | Generated history of every table change. Django writes these; we only run them. | Nothing; never edit by hand. |
 | `karma/tests.py` | 58 tests, grouped by feature with comment banners. | The Phase 1 share-loop tests. |
 | `static/css/app.css` | All styling. One file, sections match the pages. | The `:root` colour variables. |
