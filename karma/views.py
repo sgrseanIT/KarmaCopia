@@ -719,6 +719,7 @@ def promotions(request):
     mine = list(UserCoupon.objects.filter(user=request.user).select_related("coupon"))
     for uc in mine:
         uc.state = services.coupon_state(uc)
+        uc.problem = services.coupon_problem(uc)
     held_ids = {uc.coupon_id for uc in mine}
     available, locked = [], []
     for c in Coupon.objects.filter(is_active=True):

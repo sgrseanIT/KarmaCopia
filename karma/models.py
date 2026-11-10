@@ -596,6 +596,9 @@ class Coupon(models.Model):
         help_text="Known only to the shop's staff, who enter it on the member's phone to mark the "
         "offer used. Never shown to members. Blank: the member confirms it themselves.",
     )
+    one_per_household = models.BooleanField(
+        default=True, help_text="Only one member of a Household can redeem this offer."
+    )
     min_karma = models.PositiveIntegerField(default=0)
     expires_on = models.DateField(null=True, blank=True)
     is_active = models.BooleanField(default=True)

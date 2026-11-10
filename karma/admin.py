@@ -160,7 +160,9 @@ class ThreadAdmin(admin.ModelAdmin):
 class CouponAdmin(admin.ModelAdmin):
     """Next month's offer is a new Coupon. Give each partner its own till code."""
 
-    list_display = ("grocer", "title", "min_karma", "expires_on", "is_active", "has_till_code", "redeemed")
+    list_display = (
+        "grocer", "title", "min_karma", "expires_on", "is_active", "has_till_code", "one_per_household", "redeemed",
+    )
     list_filter = ("is_active", "grocer")
 
     @admin.display(description="Till code", boolean=True)

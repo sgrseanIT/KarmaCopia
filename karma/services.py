@@ -354,8 +354,22 @@ def _day(when) -> str:
     return f"{when.day} {when:%B %Y}"
 
 
+def household_redemption(user_coupon: UserCoupon) -> UserCoupon | None:
+    """Another member of the holder's Household who has already redeemed the same Coupon."""
+    if not user_coupon.coupon.one_per_household:
+        return None
+    others = household_user_ids(user_coupon.user) - {user_coupon.user_id}
+    return (
+        UserCoupon.objects.filter(coupon_id=user_coupon.coupon_id, user_id__in=others, redeemed_at__isnull=False)
+        .select_related("user__profile")
+        .order_by("redeemed_at")
+        .first()
+    )
+
+
 def coupon_state(user_coupon: UserCoupon) -> str:
-    """used, withdrawn, expired or usable: what Promotions and the shop screen show."""
+    """used, withdrawn, expired, household_used or usable: what Promotions and the shop
+    screen show."""
     coupon = user_coupon.coupon
     if user_coupon.redeemed_at:
         return "used"
@@ -363,6 +377,8 @@ def coupon_state(user_coupon: UserCoupon) -> str:
         return "withdrawn"
     if coupon.is_expired:
         return "expired"
+    if household_redemption(user_coupon):
+        return "household_used"
     return "usable"
 
 
@@ -375,6 +391,12 @@ def coupon_problem(user_coupon: UserCoupon) -> str | None:
         return "This offer has been withdrawn and can no longer be used."
     if state == "expired":
         return f"This offer expired on {_day(user_coupon.coupon.expires_on)}."
+    if state == "household_used":
+        first = household_redemption(user_coupon)
+        return (
+            f"{first.user.profile.display_name} in your household already used this offer on "
+            f"{_day(timezone.localtime(first.redeemed_at))}. It can be used once per household."
+        )
     return None
 
 
@@ -385,7 +407,9 @@ def redeem_coupon(user_coupon: UserCoupon, till_code: str = "") -> UserCoupon:
     The shop's staff enter the shop's till code on the member's phone; a Coupon with no
     till code is redeemed on the member's own confirmation.
     """
-    user_coupon = UserCoupon.objects.select_for_update().select_related("coupon").get(pk=user_coupon.pk)
+    # Lock the Coupon first, so two members of one Household cannot both redeem at once.
+    Coupon.objects.select_for_update().filter(pk=user_coupon.coupon_id).first()
+    user_coupon = UserCoupon.objects.select_for_update().get(pk=user_coupon.pk)
     problem = coupon_problem(user_coupon)
     if problem:
         raise CouponError(problem)

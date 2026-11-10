@@ -17,7 +17,7 @@
       {% if coupon.code %}<div class="till-code">Code <strong>{{ coupon.code }}</strong></div>{% endif %}
       <div class="till-exp">{% if coupon.expires_on %}Valid until {{ coupon.expires_on|date:"j F Y" }}{% else %}No expiry{% endif %}</div>
     {% else %}
-      <div class="till-stamp">{% if state == "expired" %}Expired{% else %}Withdrawn{% endif %}</div>
+      <div class="till-stamp">{% if state == "expired" %}Expired{% elif state == "household_used" %}Already used{% else %}Withdrawn{% endif %}</div>
       <p class="till-note">{{ problem }}</p>
     {% endif %}
   </div>

@@ -16,6 +16,8 @@
             <a class="btn btn-primary" href="{% url 'coupon_use' uc.pk %}">Use at the shop</a>
           {% elif uc.state == "used" %}
             <span class="pill pill-used">Used</span> <span class="small">on {{ uc.redeemed_at|date:"j M Y" }}</span>
+          {% elif uc.state == "household_used" %}
+            <span class="pill pill-locked">Used by your household</span> <span class="small">{{ uc.problem }}</span>
           {% elif uc.state == "expired" %}
             <span class="pill pill-locked">Expired</span> <span class="small">on {{ uc.coupon.expires_on|date:"j M Y" }}</span>
           {% else %}

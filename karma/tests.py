@@ -1676,3 +1676,43 @@ def test_admin_sets_till_code_and_filters_held_coupons(client):
     assert rows("") == ["ann", "bob"]
     assert rows("?redeemed=yes") == ["ann"] and rows("?redeemed=no") == ["bob"]
     assert rows("?coupon__grocer=Other+Shop") == ["bob"]
+
+
+@pytest.mark.django_db
+def test_one_redemption_per_household(client):
+    me, partner, neighbour = make_user("me"), make_user("partner"), make_user("nb")
+    join_household(partner, of=me)
+    mine = hold(me)
+    assert mine.coupon.one_per_household  # on by default
+    theirs = UserCoupon.objects.create(user=partner, coupon=mine.coupon)
+    next_door = UserCoupon.objects.create(user=neighbour, coupon=mine.coupon)
+
+    services.redeem_coupon(mine, "basil42")
+    with pytest.raises(services.CouponError, match="Me in your household already used this offer"):
+        services.redeem_coupon(theirs, "basil42")
+    theirs.refresh_from_db()
+    assert theirs.redeemed_at is None
+    services.redeem_coupon(next_door, "basil42")  # another Household is unaffected
+
+    # The partner is told before reaching the till, in Promotions and on the shop screen.
+    client.force_login(partner)
+    promotions = client.get(reverse("promotions")).content.decode()
+    assert "Used by your household" in promotions and "Use at the shop" not in promotions
+    page = client.get(reverse("coupon_use", args=[theirs.pk])).content.decode()
+    assert "once per household" in page and str(timezone.localdate().year) in page
+    assert 'name="till_code"' not in page
+
+    # Next month's offer is a new Coupon, so the Household can redeem again.
+    services.redeem_coupon(hold(partner, title="December offer"), "basil42")
+
+
+@pytest.mark.django_db
+def test_household_members_can_each_redeem_when_the_flag_is_off():
+    me, partner = make_user("me"), make_user("partner")
+    join_household(partner, of=me)
+    mine = hold(me, one_per_household=False)
+    theirs = UserCoupon.objects.create(user=partner, coupon=mine.coupon)
+    services.redeem_coupon(mine, "basil42")
+    services.redeem_coupon(theirs, "basil42")
+    with pytest.raises(services.CouponError, match="already used"):
+        services.redeem_coupon(theirs, "basil42")  # still once each
