@@ -43,9 +43,21 @@ ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1')
 
 CSRF_TRUSTED_ORIGINS = env_list('DJANGO_CSRF_TRUSTED_ORIGINS')
 
+# Pilot mode: an instance real households use. The root opens on sign-in instead of the
+# investor homepage, empty drawer items are left out, and the demo seed refuses to run.
+PILOT_MODE = env_bool('KARMACOPIA_PILOT_MODE', False)
+
 # One-tap "try the demo as Sean" buttons on the homepage and /start/. On by default in
 # development; set DJANGO_DEMO_LOGIN=1 on a demo server, never on a real one.
-DEMO_LOGIN = env_bool('DJANGO_DEMO_LOGIN', DEBUG)
+DEMO_LOGIN = env_bool('DJANGO_DEMO_LOGIN', DEBUG and not PILOT_MODE)
+
+if PILOT_MODE and DEMO_LOGIN:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        'KARMACOPIA_PILOT_MODE and DJANGO_DEMO_LOGIN are both on. The demo login signs people '
+        'in without a password, so it must be off on a pilot instance. Unset DJANGO_DEMO_LOGIN.'
+    )
 
 # Shown on the public homepage as "Talk to the founder". Leave unset to show no address.
 CONTACT_EMAIL = env('KARMACOPIA_CONTACT_EMAIL', '')

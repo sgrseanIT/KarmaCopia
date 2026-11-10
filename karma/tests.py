@@ -1010,3 +1010,91 @@ def test_seed_demo_still_builds_the_demo_neighbourhood(settings, tmp_path):
     assert Share.objects.filter(status=Share.Status.OPEN).count() == 8
     assert Seller.objects.count() == 4 and FoodBank.objects.count() == 4 and Coupon.objects.count() == 4
     assert KarmaEvent.score_for(User.objects.get(username="sean")) == 281
+
+
+# ---------------------------------------------------------------------------
+# Pilot mode
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def pilot(settings):
+    settings.PILOT_MODE = True
+    settings.DEMO_LOGIN = False
+    return settings
+
+
+@pytest.mark.django_db
+def test_pilot_mode_is_off_by_default(settings):
+    assert settings.PILOT_MODE is False
+
+
+@pytest.mark.django_db
+def test_pilot_root_opens_on_sign_in_not_the_investor_homepage(client, pilot):
+    for name in ("home", "splash"):
+        resp = client.get(reverse(name))
+        assert resp.status_code == 302 and resp["Location"] == reverse("login")
+    body = client.get(reverse("login")).content.decode()
+    assert "Welcome back" in body and "Bring food back" not in body
+
+
+@pytest.mark.django_db
+def test_pilot_never_offers_the_demo_login(client, pilot):
+    make_user("sean")
+    # Even if the two settings were forced on together after start-up.
+    pilot.DEMO_LOGIN = True
+    assert client.get(reverse("demo_login", args=["sean"])).status_code == 404
+
+
+@pytest.mark.django_db
+def test_pilot_drawer_leaves_out_empty_sellers_and_food_banks(client, pilot):
+    client.force_login(make_user("me"))
+
+    def drawer():
+        return [item["name"] for item in client.get(reverse("board")).context["secondary_nav"]]
+
+    assert drawer() == ["promotions", "network", "settings"]
+    FoodBank.objects.create(name="Erie Food Bank", slug="erie", address="1 Main St", is_active=False)
+    assert "foodbanks" not in drawer()
+    FoodBank.objects.update(is_active=True)
+    Seller.objects.create(name="Mae", slug="mae", blurb="Bread")
+    assert drawer() == ["sellers", "foodbanks", "promotions", "network", "settings"]
+
+
+@pytest.mark.django_db
+def test_drawer_is_unchanged_outside_pilot_mode(client):
+    client.force_login(make_user("me"))
+    names = [item["name"] for item in client.get(reverse("board")).context["secondary_nav"]]
+    assert names == ["sellers", "foodbanks", "promotions", "network", "settings"]
+
+
+@pytest.mark.django_db
+def test_pilot_refuses_the_demo_seed_and_changes_nothing(pilot):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    with pytest.raises(CommandError, match="pilot instance"):
+        call_command("seed_demo")
+    assert not User.objects.exists() and not FoodItem.objects.exists()
+
+
+def test_settings_refuse_pilot_mode_with_demo_login(monkeypatch):
+    import importlib
+
+    from django.core.exceptions import ImproperlyConfigured
+
+    import config.settings as module
+
+    monkeypatch.setenv("KARMACOPIA_PILOT_MODE", "1")
+    monkeypatch.setenv("DJANGO_DEMO_LOGIN", "1")
+    try:
+        with pytest.raises(ImproperlyConfigured, match="both on"):
+            importlib.reload(module)
+        # Pilot mode on its own turns the demo login off, even with DEBUG on.
+        monkeypatch.delenv("DJANGO_DEMO_LOGIN")
+        monkeypatch.setenv("DJANGO_DEBUG", "1")
+        importlib.reload(module)
+        assert module.PILOT_MODE is True and module.DEMO_LOGIN is False
+    finally:
+        monkeypatch.undo()
+        importlib.reload(module)

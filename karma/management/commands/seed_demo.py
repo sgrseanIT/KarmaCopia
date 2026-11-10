@@ -10,7 +10,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.management import call_command
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from karma.models import (
@@ -120,6 +120,11 @@ class Command(BaseCommand):
     help = "Seed the demo neighbourhood (users sean, diana, james, jessica; password karma1234)."
 
     def handle(self, *args, **options):
+        if settings.PILOT_MODE:
+            raise CommandError(
+                "This is a pilot instance (KARMACOPIA_PILOT_MODE is on); the demo neighbourhood "
+                "does not belong here. Use seed_catalog for the food catalog."
+            )
         today = timezone.localdate()
 
         # The food catalog has its own command so an instance can have it without the demo.

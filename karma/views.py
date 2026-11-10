@@ -114,7 +114,7 @@ DEMO_USERNAMES = ["sean", "diana", "james", "jessica"]
 
 
 def _demo_users():
-    if not settings.DEMO_LOGIN:
+    if not settings.DEMO_LOGIN or settings.PILOT_MODE:
         return []
     from django.contrib.auth import get_user_model
 
@@ -129,6 +129,9 @@ def home(request):
     """Public homepage: the mission first, then a way into the app."""
     if request.user.is_authenticated:
         return redirect("board")
+    if settings.PILOT_MODE:
+        # The investor homepage belongs to the demo; pilot households just sign in.
+        return redirect("login")
     points, reason = KarmaEvent.POINTS, KarmaEvent.Reason
     ctx = {
         "demo_users": _demo_users(),
@@ -148,6 +151,8 @@ def splash(request):
     """Sign up, log in, or pick a demo neighbour. Reached from the homepage."""
     if request.user.is_authenticated:
         return redirect("board")
+    if settings.PILOT_MODE:
+        return redirect("login")
     return render(request, "karma/splash.html", {"demo_users": _demo_users()})
 
 
@@ -163,7 +168,7 @@ class ThrottledLoginView(LoginView):
 @throttle("demo", limit=60, window_seconds=600, methods=("GET", "POST"))
 def demo_login(request, username):
     """Sign in as one of the seeded demo users without a password (DEMO_LOGIN only)."""
-    if not settings.DEMO_LOGIN or username not in DEMO_USERNAMES:
+    if not settings.DEMO_LOGIN or settings.PILOT_MODE or username not in DEMO_USERNAMES:
         raise Http404
     from django.contrib.auth import get_user_model
 
