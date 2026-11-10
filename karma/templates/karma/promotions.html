@@ -24,7 +24,7 @@
             <span class="pill pill-locked">Withdrawn</span> <span class="small">This offer is no longer available.</span>
           {% endif %}
         </div>
-        <p class="muted small coupon-reason">{{ uc.reason }} &middot; {{ uc.earned_at|date:"j M" }}</p>
+        <p class="muted small coupon-reason">{% if uc.reason %}{{ uc.reason }} &middot; {% endif %}Saved {{ uc.earned_at|date:"j M" }}</p>
       {% endfor %}
     {% else %}
       <p class="muted">None yet. Coupons appear when a share slips away or nobody has what you need, and you can claim any you have unlocked below.</p>

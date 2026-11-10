@@ -11,3 +11,6 @@ staticfiles/
 
 # Founder-only notes: never committed, never in the data room
 docs/private/
+# Local pilot-mode dev instance (launch config django-pilot)
+pilot-dev.sqlite3
+pilot-dev-media/

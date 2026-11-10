@@ -4,8 +4,24 @@
     {
       "name": "django",
       "runtimeExecutable": "C:\\Users\\seanc\\AppData\\Local\\Microsoft\\WinGet\\Packages\\astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe\\uv.exe",
-      "runtimeArgs": ["run", "manage.py", "runserver", "8000"],
+      "runtimeArgs": [
+        "run",
+        "manage.py",
+        "runserver",
+        "8000"
+      ],
       "port": 8000
+    },
+    {
+      "name": "django-pilot",
+      "runtimeExecutable": "C:\\Users\\seanc\\AppData\\Local\\Microsoft\\WinGet\\Packages\\astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe\\uv.exe",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "-c",
+        "import os, runpy, sys; os.environ.update(KARMACOPIA_PILOT_MODE='1', DJANGO_SQLITE_PATH='pilot-dev.sqlite3', DJANGO_MEDIA_ROOT='pilot-dev-media', KARMACOPIA_SITE_URL='http://localhost:8001', KARMACOPIA_CONTACT_EMAIL='founder@example.com'); sys.argv = ['manage.py', 'runserver', '8001', '--noreload']; runpy.run_path('manage.py', run_name='__main__')"
+      ],
+      "port": 8001
     }
   ]
 }
