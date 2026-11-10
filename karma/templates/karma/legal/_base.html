@@ -1,0 +1,19 @@
+{% extends "karma/base.html" %}
+
+{% block title %}{{ doc_title }} - Karmacopia{% endblock %}
+{% block heading %}{{ doc_title }}{% endblock %}
+
+{% block content %}
+  <article class="card legal">
+    {% if not user.is_authenticated %}<div class="wordmark on-light">Karmacopia</div>{% endif %}
+    <h2>{{ doc_title }}</h2>
+    <p class="muted small">Version {{ terms_version }}</p>
+    <div class="status warn">Placeholder text. This page is a plain-language draft and will be replaced by wording from our lawyer before the pilot opens.</div>
+    {% block legal_body %}{% endblock %}
+    {% if contact_email %}<p>Questions? Write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>{% endif %}
+    <p class="legal-nav small">
+      {% for name, title in docs %}{% if name != doc %}<a href="{% url name %}">{{ title }}</a> &middot; {% endif %}{% endfor %}
+      {% if user.is_authenticated %}<a href="{% url 'settings' %}">Back to Settings</a>{% else %}<a href="{% url 'login' %}">Log in</a>{% endif %}
+    </p>
+  </article>
+{% endblock %}

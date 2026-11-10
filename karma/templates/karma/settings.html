@@ -37,6 +37,12 @@
   </section>
 
   <section class="card" style="margin-top:16px">
+    <h3>Terms and safety</h3>
+    <p class="small">{% for name, title in legal_docs %}<a href="{% url name %}">{{ title }}</a>{% if not forloop.last %} &middot; {% endif %}{% endfor %}</p>
+    <p class="muted small">Version {{ terms_version }}</p>
+  </section>
+
+  <section class="card" style="margin-top:16px">
     <h3>Account</h3>
     <p class="small">Name, photo and zip code are on your <a href="{% url 'me' %}">Me</a> page.</p>
     <p class="small">Signed in as <strong>{{ user.username }}</strong>{% if user.email %} &middot; {{ user.email }}{% endif %}</p>

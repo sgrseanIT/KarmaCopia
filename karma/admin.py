@@ -19,6 +19,7 @@ from .models import (
     RequestOffer,
     Seller,
     Share,
+    TermsAcceptance,
     Thread,
     UserCoupon,
 )
@@ -45,6 +46,19 @@ class HouseholdAdmin(admin.ModelAdmin):
     @admin.display(description="Members")
     def member_names(self, obj):
         return ", ".join(f"{p.display_name} ({p.user.username})" for p in obj.members_in_order) or "-"
+
+
+@admin.register(TermsAcceptance)
+class TermsAcceptanceAdmin(admin.ModelAdmin):
+    """A record, not something to edit: who agreed to which version, and when."""
+
+    list_display = ("user", "version", "accepted_at")
+    list_filter = ("version",)
+    search_fields = ("user__username", "user__first_name", "user__email")
+    readonly_fields = ("user", "version", "accepted_at")
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(Friendship)

@@ -114,6 +114,34 @@ def remove_emptied_household(sender, instance, **kwargs):
     Household.remove_if_empty(instance.household_id)
 
 
+class TermsAcceptance(models.Model):
+    """Who agreed to which version of the terms, privacy policy and safety notice, and when.
+
+    Deliberately no IP address: user, version and time are the whole record.
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="terms_acceptances")
+    version = models.CharField(max_length=40)
+    accepted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-accepted_at"]
+        constraints = [models.UniqueConstraint(fields=["user", "version"], name="one_acceptance_per_version")]
+
+    def __str__(self):
+        return f"{self.user} accepted {self.version}"
+
+    @classmethod
+    def record(cls, user) -> "TermsAcceptance":
+        """Store the user's acceptance of the current version (once)."""
+        acceptance, _ = cls.objects.get_or_create(user=user, version=settings.TERMS_VERSION)
+        return acceptance
+
+    @classmethod
+    def has_current(cls, user) -> bool:
+        return cls.objects.filter(user=user, version=settings.TERMS_VERSION).exists()
+
+
 class Friendship(models.Model):
     """Symmetric friendship. One row covers both directions."""
 

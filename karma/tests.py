@@ -33,6 +33,22 @@ User = get_user_model()
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _fresh_cache():
+    """Rate limits live in the cache; one test's sign-ups must not throttle the next."""
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()
+
+
+SIGNUP = {
+    "first_name": "Tom", "email": "tom@example.com", "username": "tom", "zip_code": "80516",
+    "password1": "a-strong-passw0rd", "password2": "a-strong-passw0rd", "accept_terms": "on",
+}
+
+
 def make_user(name, zip_code="94501", karma=0, setup_done=True):
     user = User.objects.create_user(username=name, password="pw", first_name=name.title())
     p = user.profile
@@ -275,7 +291,7 @@ def test_anonymous_sees_splash_and_is_redirected_from_app(client):
 def test_signup_creates_profile_and_goes_to_setup(client):
     resp = client.post(reverse("signup"), {
         "first_name": "Tom", "email": "tom@example.com", "username": "tom", "zip_code": "94501",
-        "password1": "a-strong-passw0rd", "password2": "a-strong-passw0rd",
+        "password1": "a-strong-passw0rd", "password2": "a-strong-passw0rd", "accept_terms": "on",
     })
     assert resp.status_code == 302 and resp["Location"] == reverse("setup")
     user = User.objects.get(username="tom")
@@ -604,6 +620,7 @@ def test_invite_link_rewards_inviter_after_setup(client):
     client.post(reverse("signup"), {
         "first_name": "New", "email": "new@example.com", "username": "newbie", "zip_code": "94501",
         "password1": "a-strong-passw0rd", "password2": "a-strong-passw0rd", "ref": "inviter",
+        "accept_terms": "on",
     })
     assert KarmaEvent.score_for(inviter) == 10  # not yet
     client.post(reverse("setup"), {"add_as_you_go": "on"})
@@ -809,7 +826,7 @@ def test_login_is_rate_limited_and_cloudflare_ip_is_used(client):
 def test_signup_starts_a_household(client):
     client.post(reverse("signup"), {
         "first_name": "Tom", "email": "tom@example.com", "username": "tom", "zip_code": "80516",
-        "password1": "a-strong-passw0rd", "password2": "a-strong-passw0rd",
+        "password1": "a-strong-passw0rd", "password2": "a-strong-passw0rd", "accept_terms": "on",
     })
     tom = User.objects.get(username="tom")
     assert [p.user for p in tom.profile.household.members.all()] == [tom]
@@ -1098,3 +1115,74 @@ def test_settings_refuse_pilot_mode_with_demo_login(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(module)
+
+
+# ---------------------------------------------------------------------------
+# Terms, privacy and safety
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_the_three_documents_are_public_and_show_the_version(client, settings):
+    settings.TERMS_VERSION = "v-test-7"
+    for name, title in [("terms", "Terms of Service"), ("privacy", "Privacy Policy"),
+                        ("safety", "Food-Sharing Safety Notice")]:
+        resp = client.get(reverse(name))
+        body = resp.content.decode()
+        assert resp.status_code == 200 and title in body and "v-test-7" in body
+        assert "Placeholder" in body
+    assert "sealed packaged goods and whole, uncut produce" in client.get(reverse("safety")).content.decode()
+
+
+@pytest.mark.django_db
+def test_signup_needs_the_terms_tick_box(client):
+    from karma.models import TermsAcceptance
+
+    body = client.get(reverse("signup")).content.decode()
+    for name in ("terms", "privacy", "safety"):
+        assert f'href="{reverse(name)}"' in body
+    assert "18 or older" in body
+
+    data = {k: v for k, v in SIGNUP.items() if k != "accept_terms"}
+    resp = client.post(reverse("signup"), data)
+    assert resp.status_code == 200 and not User.objects.exists()
+    assert "tick the box" in resp.content.decode()
+    assert not TermsAcceptance.objects.exists()
+
+
+@pytest.mark.django_db
+def test_signup_stores_the_acceptance_with_version_and_time(client, settings):
+    from karma.models import TermsAcceptance
+
+    settings.TERMS_VERSION = "v-test-7"
+    before = timezone.now()
+    client.post(reverse("signup"), SIGNUP)
+    acceptance = TermsAcceptance.objects.get()
+    assert acceptance.user.username == "tom" and acceptance.version == "v-test-7"
+    assert before <= acceptance.accepted_at <= timezone.now()
+    # User, version and time are the whole record: nothing that could hold an IP address.
+    assert {f.name for f in TermsAcceptance._meta.get_fields()} == {"id", "user", "version", "accepted_at"}
+
+
+@pytest.mark.django_db
+def test_documents_are_linked_from_settings_and_the_drawer(client):
+    client.force_login(make_user("me"))
+    resp = client.get(reverse("settings"))
+    body = resp.content.decode()
+    for name in ("terms", "privacy", "safety"):
+        assert body.count(f'href="{reverse(name)}"') >= 2  # the drawer and the Settings card
+    assert client.get(reverse("terms")).status_code == 200
+
+
+@pytest.mark.django_db
+def test_demo_seed_records_acceptance_for_the_demo_neighbours(settings, tmp_path):
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    from karma.models import TermsAcceptance
+
+    settings.MEDIA_ROOT = tmp_path
+    call_command("seed_demo", stdout=StringIO())
+    assert all(TermsAcceptance.has_current(u) for u in User.objects.all())
+    assert User.objects.count() == 5

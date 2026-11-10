@@ -198,6 +198,25 @@ def signup(request):
     return render(request, "karma/signup.html", {"form": form, "inviter": inviter})
 
 
+LEGAL_DOCS = {
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy",
+    "safety": "Food-Sharing Safety Notice",
+}
+
+
+def legal(request, doc):
+    """The three public documents. Readable without signing in."""
+    ctx = {
+        "doc": doc,
+        "doc_title": LEGAL_DOCS[doc],
+        "docs": list(LEGAL_DOCS.items()),
+        "terms_version": settings.TERMS_VERSION,
+        "contact_email": settings.CONTACT_EMAIL,
+    }
+    return render(request, f"karma/legal/{doc}.html", ctx)
+
+
 @login_required
 def setup(request):
     profile = request.user.profile
@@ -842,5 +861,11 @@ def settings_page(request):
         form.save()
         messages.success(request, "Settings saved.")
         return redirect("settings")
-    ctx = {"form": form, "profile": profile, "household_members": list(profile.household.members_in_order)}
+    ctx = {
+        "form": form,
+        "profile": profile,
+        "household_members": list(profile.household.members_in_order),
+        "legal_docs": list(LEGAL_DOCS.items()),
+        "terms_version": settings.TERMS_VERSION,
+    }
     return render(request, "karma/settings.html", ctx)

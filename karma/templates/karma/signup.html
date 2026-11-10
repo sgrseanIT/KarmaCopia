@@ -14,7 +14,18 @@
       {% csrf_token %}
       {{ form.ref }}
       {{ form.non_field_errors }}
-      {{ form.as_div }}
+      {% for field in form.visible_fields %}
+        {% if field.name != "accept_terms" %}
+          <div>
+            {{ field.label_tag }}
+            {% if field.help_text %}<div class="helptext">{{ field.help_text|safe }}</div>{% endif %}
+            {{ field.errors }}
+            {{ field }}
+          </div>
+        {% endif %}
+      {% endfor %}
+      <label class="checkrow dark terms-row">{{ form.accept_terms }}<span>{{ form.accept_terms.label }}</span></label>
+      {{ form.accept_terms.errors }}
       <button class="btn btn-primary btn-block" type="submit">Sign up</button>
     </form>
     <p class="muted center">Already a Karmacopian? <a href="{% url 'login' %}">Log in</a></p>

@@ -25,6 +25,7 @@ from karma.models import (
     Product,
     Seller,
     Share,
+    TermsAcceptance,
 )
 from karma.services import accept_claim, claim_share, complete_share, create_request, post_message
 
@@ -146,6 +147,7 @@ class Command(BaseCommand):
             profile.setup_done = True
             profile.avatar.save(f"{username}.png", ContentFile(make_avatar(first[0], rgb)), save=False)
             profile.save()
+            TermsAcceptance.record(user)
             users[username] = user
 
         for i, a in enumerate(FRIEND_GROUP):

@@ -2,7 +2,10 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 
-from .models import CupboardItem, FoodItem, Profile, Share
+from django.urls import reverse
+from django.utils.html import format_html
+
+from .models import CupboardItem, FoodItem, Profile, Share, TermsAcceptance
 
 User = get_user_model()
 
@@ -21,10 +24,26 @@ class SignupForm(UserCreationForm):
     email = forms.EmailField()
     zip_code = forms.CharField(label="Zip code", max_length=10, help_text="Used to find nearby shares.")
     ref = forms.CharField(required=False, widget=forms.HiddenInput)
+    accept_terms = forms.BooleanField(
+        required=True,
+        error_messages={
+            "required": "Please tick the box to agree to the terms and confirm you are 18 or older. "
+            "We can't create your account without it."
+        },
+    )
 
     class Meta(UserCreationForm.Meta):
         model = User
         fields = ("first_name", "email", "username")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["accept_terms"].label = format_html(
+            'I am 18 or older and I agree to the <a href="{}" target="_blank">Terms of Service</a>, '
+            'the <a href="{}" target="_blank">Privacy Policy</a> and the '
+            '<a href="{}" target="_blank">Food-Sharing Safety Notice</a>.',
+            reverse("terms"), reverse("privacy"), reverse("safety"),
+        )
 
     def save(self, commit=True):
         user = super().save(commit=commit)
@@ -37,6 +56,7 @@ class SignupForm(UserCreationForm):
                 if inviter:
                     profile.invited_by = inviter
             profile.save(update_fields=["zip_code", "invited_by"])
+            TermsAcceptance.record(user)
         return user
 
 

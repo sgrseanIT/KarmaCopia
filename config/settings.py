@@ -59,6 +59,10 @@ if PILOT_MODE and DEMO_LOGIN:
         'in without a password, so it must be off on a pilot instance. Unset DJANGO_DEMO_LOGIN.'
     )
 
+# One version for the Terms of Service, Privacy Policy and Food-Sharing Safety Notice as a
+# set. Raise it when the wording changes; each acceptance records the version agreed to.
+TERMS_VERSION = env('KARMACOPIA_TERMS_VERSION', '2026-11-draft')
+
 # Shown on the public homepage as "Talk to the founder". Leave unset to show no address.
 CONTACT_EMAIL = env('KARMACOPIA_CONTACT_EMAIL', '')
 

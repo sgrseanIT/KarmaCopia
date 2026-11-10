@@ -385,3 +385,15 @@ body.splash main { padding: 0; }
 .impact.hood .impact-stat .num { color: var(--kc-ok); }
 .karma-hero { text-align: center; padding: 24px 0 20px; }
 .score-big { font-size: 64px; font-weight: 700; font-style: italic; color: var(--kc-blue); line-height: 1; }
+
+/* Terms, privacy and safety pages */
+.legal { max-width: 640px; margin: 16px auto; }
+.legal h3 { margin: 18px 0 6px; }
+.legal p, .legal li { line-height: 1.5; }
+.legal ul { padding-left: 20px; margin: 8px 0; }
+.legal .status { margin: 12px 0; font-weight: 400; }
+.legal-nav { margin-top: 20px; }
+.drawer-legal { padding: 8px 16px 16px; font-size: 12px; color: var(--kc-text-muted); }
+.drawer-legal a { color: var(--kc-text-muted); }
+.terms-row { align-items: flex-start; margin: 4px 0 12px; font-size: 14px; }
+.terms-row span { line-height: 1.4; }
