@@ -1905,3 +1905,71 @@ def test_demo_seed_sends_no_email(settings, tmp_path, mailoutbox):
     settings.MEDIA_ROOT = tmp_path
     call_command("seed_demo", stdout=StringIO())
     assert Claim.objects.exists() and mailoutbox == []
+
+
+def make_thread(giver, taker, food="Bread"):
+    share = make_share(giver, food)
+    services.accept_claim(services.claim_share(share, taker), giver)
+    return share.thread
+
+
+@pytest.mark.django_db
+def test_message_email_once_per_unread_burst(mailoutbox, settings):
+    settings.SITE_URL = "https://app.example.test"
+    giver, taker = make_user("giver"), make_user("taker")
+    thread = make_thread(giver, taker)
+    mailoutbox.clear()  # the claim email
+
+    services.post_message(thread, giver, "It's on the front step.")
+    (email,) = mailoutbox
+    assert email.to == ["taker@example.com"]
+    assert "Giver" in email.subject and "bread" in email.subject
+    assert "It's on the front step." in email.body
+    assert f"https://app.example.test/messages/{thread.pk}/" in email.body
+
+    # A burst is one email, not one per message.
+    services.post_message(thread, giver, "In a paper bag.")
+    services.post_message(thread, giver, "Any time after six.")
+    assert len(mailoutbox) == 1
+
+    # Once the recipient has read the thread, the next message emails again.
+    services.mark_thread_read(thread, taker)
+    services.post_message(thread, giver, "Did you find it?")
+    assert len(mailoutbox) == 2
+
+    # A reply goes the other way, and the sender is never emailed about their own message.
+    services.post_message(thread, taker, "Got it, thank you!")
+    assert len(mailoutbox) == 3 and mailoutbox[-1].to == ["giver@example.com"]
+
+
+@pytest.mark.django_db
+def test_no_message_email_when_the_preference_is_off(mailoutbox):
+    giver, taker = make_user("giver"), make_user("taker")
+    taker.profile.notify_messages = False
+    taker.profile.save()
+    thread = make_thread(giver, taker)
+    mailoutbox.clear()
+    services.post_message(thread, giver, "Hello")
+    assert mailoutbox == []
+
+
+@pytest.mark.django_db
+def test_a_mail_failure_does_not_break_posting_and_is_retried(monkeypatch, mailoutbox):
+    from django.core.mail import EmailMessage
+
+    giver, taker = make_user("giver"), make_user("taker")
+    thread = make_thread(giver, taker)
+    mailoutbox.clear()
+    real_send = EmailMessage.send
+
+    def boom(self, *args, **kwargs):
+        raise OSError("mail server is down")
+
+    monkeypatch.setattr(EmailMessage, "send", boom)
+    message = services.post_message(thread, giver, "Hello")
+    assert message.pk and thread.messages.count() == 1 and mailoutbox == []
+
+    # Nothing was delivered, so the next message tries again.
+    monkeypatch.setattr(EmailMessage, "send", real_send)
+    services.post_message(thread, giver, "Hello again")
+    assert len(mailoutbox) == 1

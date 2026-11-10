@@ -317,11 +317,13 @@ def post_message(thread: Thread, sender, body: str) -> Message:
     thread.last_message_at = message.sent_at
     thread.save(update_fields=["last_message_at"])
     mark_thread_read(thread, sender)
+    notify.message_posted(message)
     return message
 
 
 def mark_thread_read(thread: Thread, user) -> None:
-    ThreadMember.objects.filter(thread=thread, user=user).update(last_read_at=timezone.now())
+    # Reading the thread also re-arms the "you have a message" email for the next burst.
+    ThreadMember.objects.filter(thread=thread, user=user).update(last_read_at=timezone.now(), notified_at=None)
 
 
 def unread_thread_count(user) -> int:

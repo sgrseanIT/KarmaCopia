@@ -94,3 +94,36 @@ def offer_made(offer) -> bool:
         absolute(reverse("request_detail", args=[request.pk])),
         "Someone asks for my food",
     )
+
+
+def message_posted(message) -> int:
+    """Tell the other member of a thread they have a message. One email per unread burst:
+    nothing more is sent for the thread until they have read it."""
+    from django.utils import timezone
+
+    thread = message.thread
+    share = thread.share
+    who = message.sender.profile.display_name
+    sent = 0
+    members = thread.members.exclude(user=message.sender).select_related("user__profile")
+    for member in members:
+        if member.notified_at is not None or not member.user.profile.notify_messages:
+            continue
+        delivered = send(
+            member.user,
+            f"{who} sent you a message about the {share.title.lower()}",
+            [
+                f"{who} wrote to you about the {share.title.lower()}:",
+                "",
+                f"    {message.body}",
+                "",
+                "Reply in Karmacopia:",
+            ],
+            absolute(reverse("thread", args=[thread.pk])),
+            "I get a message",
+        )
+        if delivered:
+            member.notified_at = timezone.now()
+            member.save(update_fields=["notified_at"])
+            sent += 1
+    return sent

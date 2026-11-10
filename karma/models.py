@@ -563,6 +563,10 @@ class ThreadMember(models.Model):
     thread = models.ForeignKey(Thread, on_delete=models.CASCADE, related_name="members")
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="thread_memberships")
     last_read_at = models.DateTimeField(null=True, blank=True)
+    notified_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="When this member was last emailed about unread messages here. Cleared when they read the thread.",
+    )
 
     class Meta:
         unique_together = [("thread", "user")]
