@@ -808,6 +808,29 @@ def coupon_use(request, pk):
     return render(request, "karma/coupon_use.html", ctx, status=status)
 
 
+def pilot_metrics(request):
+    """The pilot read-out. Staff only; everyone else gets the ordinary 404."""
+    from . import metrics
+
+    if not (request.user.is_authenticated and request.user.is_staff):
+        raise Http404
+    items = metrics.posted_items()
+    first = metrics.first_redemption()
+    ctx = {
+        "definitions": metrics.DEFINITIONS,
+        "households": len(metrics.counted_households()),
+        "match_rate": metrics.match_rate(items),
+        "match_weeks": metrics.match_rate_by_week(items),
+        "time_to_match": metrics.duration_label(metrics.median_time_to_match(items)),
+        "cohorts": metrics.retention_by_cohort(),
+        "giver_share": metrics.giver_share(),
+        "first_redemption": first,
+        "months": metrics.redemptions_by_month(),
+        "generated_at": timezone.now(),
+    }
+    return render(request, "karma/pilot_metrics.html", ctx)
+
+
 @login_required
 def share_report(request, pk):
     share = get_object_or_404(Share.objects.select_related("owner__profile", "food_item"), pk=pk)

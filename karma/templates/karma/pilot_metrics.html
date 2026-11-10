@@ -1,0 +1,65 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Pilot metrics - Karmacopia{% endblock %}
+{% block heading %}Pilot metrics{% endblock %}
+
+{% block content %}
+  <p class="lead muted">{{ households }} household{{ households|pluralize }}. Staff accounts and demo neighbours are left out. As of {{ generated_at|date:"j M Y, g:i a" }}.</p>
+
+  <section class="card metric">
+    <h3>Match rate</h3>
+    <div class="metric-figure">{{ match_rate.percent }}</div>
+    <p class="small">{{ match_rate.count }} of {{ match_rate.total }} posted items ended in a completed hand-off.</p>
+    <p class="muted small">{{ definitions.match_rate }}</p>
+    {% if match_weeks %}
+      <table class="metric-table">
+        <thead><tr><th>Week of</th><th>Posted</th><th>Completed</th><th>Rate</th></tr></thead>
+        <tbody>
+          {% for week, rate in match_weeks %}<tr><td>{{ week|date:"j M Y" }}</td><td>{{ rate.total }}</td><td>{{ rate.count }}</td><td>{{ rate.percent }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  </section>
+
+  <section class="card metric">
+    <h3>Time to match</h3>
+    <div class="metric-figure">{{ time_to_match }}</div>
+    <p class="muted small">{{ definitions.time_to_match }}</p>
+  </section>
+
+  <section class="card metric">
+    <h3>Day-30 retention</h3>
+    <p class="muted small">{{ definitions.retention }}</p>
+    {% if cohorts %}
+      <table class="metric-table">
+        <thead><tr><th>Joined week of</th><th>Households</th><th>Reached day 30</th><th>Retained</th><th>Rate</th></tr></thead>
+        <tbody>
+          {% for c in cohorts %}<tr><td>{{ c.week|date:"j M Y" }}</td><td>{{ c.households }}</td><td>{{ c.eligible }}</td><td>{{ c.retained }}</td><td>{{ c.percent }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    {% else %}<p class="small">No households yet.</p>{% endif %}
+  </section>
+
+  <section class="card metric">
+    <h3>Giver share</h3>
+    <div class="metric-figure">{{ giver_share.percent }}</div>
+    <p class="small">{{ giver_share.count }} of {{ giver_share.total }} active households gave in the last 30 days.</p>
+    <p class="muted small">{{ definitions.giver_share }}</p>
+  </section>
+
+  <section class="card metric">
+    <h3>Partner redemptions</h3>
+    <div class="metric-figure">{% if first_redemption %}{{ first_redemption.redeemed_at|date:"j M Y" }}{% else %}None yet{% endif %}</div>
+    <p class="small">First redemption{% if first_redemption %}: {{ first_redemption.coupon.grocer }}, {{ first_redemption.coupon.title }}{% endif %}</p>
+    <p class="muted small">{{ definitions.first_redemption }}</p>
+    {% if months %}
+      <table class="metric-table">
+        <thead><tr><th>Month</th><th>Redemptions</th><th>Households redeeming</th><th>Households</th><th>Per household</th></tr></thead>
+        <tbody>
+          {% for m in months %}<tr><td>{{ m.month|date:"M Y" }}</td><td>{{ m.redemptions }}</td><td>{{ m.redeeming_households }}</td><td>{{ m.households }}</td><td>{{ m.per_household }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+    <p class="muted small">{{ definitions.redemptions }}</p>
+  </section>
+{% endblock %}

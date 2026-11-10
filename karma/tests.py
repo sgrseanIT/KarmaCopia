@@ -2040,3 +2040,143 @@ def test_demo_neighbours_cannot_be_reset_where_demo_login_is_on(client, mailoutb
     settings.DEMO_LOGIN = False
     client.post(reverse("password_reset"), {"email": "sean@example.com"})
     assert len(mailoutbox) == 2
+
+
+# ---------------------------------------------------------------------------
+# Pilot metrics
+# ---------------------------------------------------------------------------
+
+
+def backdate(obj, days, field="created_at"):
+    when = timezone.now() - timedelta(days=days)
+    type(obj).objects.filter(pk=obj.pk).update(**{field: when})
+    setattr(obj, field, when)
+    return obj
+
+
+def hand_off(giver, taker, food="Bread", posted_days_ago=0, wait_hours=2):
+    share = backdate(make_share(giver, food), posted_days_ago)
+    claim = services.claim_share(share, taker)
+    services.accept_claim(claim, giver)
+    Claim.objects.filter(pk=claim.pk).update(decided_at=share.created_at + timedelta(hours=wait_hours))
+    services.complete_share(share, giver)
+    Share.objects.filter(pk=share.pk).update(completed_at=share.created_at + timedelta(hours=wait_hours + 1))
+    return share
+
+
+@pytest.mark.django_db
+def test_match_rate_and_time_to_match():
+    from karma import metrics
+
+    a, b = make_user("ann"), make_user("bob")
+    hand_off(a, b, "Bread", posted_days_ago=8, wait_hours=2)      # completed
+    hand_off(a, b, "Milk", posted_days_ago=1, wait_hours=6)       # completed
+    backdate(make_share(a, "Rice"), 1)                             # nobody took it
+    # A Request filled through an offer counts once, as the Request.
+    req = services.create_request(b, "Eggs")
+    share = services.accept_offer(services.offer_on_request(req, a), b)
+    RequestOffer.objects.filter(request=req).update(decided_at=req.created_at + timedelta(hours=4))
+    services.complete_share(share, a)
+    services.create_request(b, "Salt")                             # nobody had any
+
+    rate = metrics.match_rate()
+    assert (rate.count, rate.total) == (3, 5) and rate.percent == "60%"
+    by_week = metrics.match_rate_by_week()
+    assert sum(r.total for _, r in by_week) == 5 and all(week.weekday() == 0 for week, _ in by_week)
+    assert metrics.median_time_to_match() == timedelta(hours=4)  # the median of 2, 4 and 6
+    assert metrics.duration_label(timedelta(hours=4)) == "4.0 hours"
+    assert metrics.match_rate([]).percent == "-" and metrics.median_time_to_match([]) is None
+
+
+@pytest.mark.django_db
+def test_retention_counts_households_by_weekly_cohort():
+    from karma import metrics
+
+    stayed, partner, left, new = make_user("ann"), make_user("pat"), make_user("bob"), make_user("cat")
+    join_household(partner, of=stayed)
+    for user in (stayed, left):
+        backdate(user.profile.household, 45)
+    # The partner, not the first member, is the one still active after day 30.
+    backdate(make_share(partner, "Bread"), 10)   # day 35 for that Household
+    backdate(make_share(left, "Milk"), 40)       # day 5 only
+    make_share(new, "Rice")
+
+    cohorts = metrics.retention_by_cohort()
+    assert sum(c.households for c in cohorts) == 3  # three homes, four logins
+    old = [c for c in cohorts if c.eligible]
+    assert sum(c.eligible for c in old) == 2 and sum(c.retained for c in old) == 1
+    young = [c for c in cohorts if not c.eligible]
+    assert young and young[-1].percent == "too early"
+
+
+@pytest.mark.django_db
+def test_giver_share_of_active_households():
+    from karma import metrics
+
+    giver, taker, lurker, old_timer = make_user("ann"), make_user("bob"), make_user("cat"), make_user("dan")
+    hand_off(giver, taker, posted_days_ago=3)
+    services.create_request(lurker, "Salt")                 # active, never gave
+    hand_off(old_timer, taker, "Milk", posted_days_ago=90)  # gave, but long ago
+    share = metrics.giver_share(days=30)
+    assert (share.count, share.total) == (1, 3)  # ann gave; ann, bob and cat were active
+
+
+@pytest.mark.django_db
+def test_redemptions_per_household_by_month():
+    from karma import metrics
+
+    a, partner, b = make_user("ann"), make_user("pat"), make_user("bob")
+    join_household(partner, of=a)
+    assert metrics.first_redemption() is None and metrics.redemptions_by_month() == []
+    first = hold(a, title="November offer", one_per_household=False)
+    services.redeem_coupon(first, "basil42")
+    services.redeem_coupon(UserCoupon.objects.create(user=partner, coupon=first.coupon), "basil42")
+    services.redeem_coupon(hold(b, title="Other offer"), "basil42")
+    UserCoupon.objects.filter(pk=first.pk).update(redeemed_at=timezone.now() - timedelta(hours=1))
+
+    assert metrics.first_redemption().pk == first.pk
+    (month,) = metrics.redemptions_by_month()
+    assert (month.redemptions, month.redeeming_households, month.households) == (3, 2, 2)
+    assert month.per_household == "1.50"
+
+
+@pytest.mark.django_db
+def test_metrics_leave_out_staff_and_demo_neighbours():
+    from karma import metrics
+
+    demo = make_user("sean")  # sean@example.com, as the demo seed makes him
+    staff = User.objects.create_superuser("boss", password="pw", email="boss@karmacopia.app")
+    real = make_user("ann")
+    for user in (demo, staff, real):
+        make_share(user, "Bread")
+    services.redeem_coupon(hold(demo), "basil42")
+    assert metrics.match_rate().total == 1
+    assert [h.pk for h in metrics.counted_households()] == [real.profile.household_id]
+    assert metrics.first_redemption() is None
+    # A pilot member who happens to be called Sean is a real member.
+    demo.email = "sean@erie.example.org"
+    demo.save()
+    assert metrics.match_rate().total == 2
+
+
+@pytest.mark.django_db
+def test_pilot_metrics_page_is_for_staff_only(client):
+    assert client.get(reverse("pilot_metrics")).status_code == 404
+    member = make_user("ann")
+    hand_off(member, make_user("bob"))
+    client.force_login(member)
+    resp = client.get(reverse("pilot_metrics"))
+    assert resp.status_code == 404 and b"Karmacopia" in resp.content  # the branded 404
+
+    client.force_login(User.objects.create_superuser("boss", password="pw"))
+    resp = client.get(reverse("pilot_metrics"))
+    body = resp.content.decode()
+    assert resp.status_code == 200 and "2 households" in body and "100%" in body
+    for heading in ("Match rate", "Time to match", "Day-30 retention", "Giver share", "Partner redemptions"):
+        assert heading in body
+    from karma import metrics
+
+    import html
+
+    for definition in metrics.DEFINITIONS.values():
+        assert definition in html.unescape(body)  # every figure has its definition on the page

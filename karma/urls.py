@@ -51,4 +51,5 @@ urlpatterns = [
     path("network/", views.network, name="network"),
     path("network/<slug:action>/", views.network_action, name="network_action"),
     path("settings/", views.settings_page, name="settings"),
+    path("pilot-metrics/", views.pilot_metrics, name="pilot_metrics"),
 ]

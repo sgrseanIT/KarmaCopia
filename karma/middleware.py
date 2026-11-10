@@ -7,7 +7,7 @@ from django.utils.http import urlencode
 from .models import TermsAcceptance
 
 # Reachable without accepting: the documents themselves, the acceptance page and sign-out.
-EXEMPT_URL_NAMES = {"terms", "privacy", "safety", "terms_accept", "logout"}
+EXEMPT_URL_NAMES = {"terms", "privacy", "safety", "terms_accept", "logout", "pilot_metrics"}
 SESSION_KEY = "terms_accepted_version"
 
 

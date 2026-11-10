@@ -26,6 +26,10 @@ from .models import (
 )
 
 
+admin.site.site_header = "Karmacopia admin"
+admin.site.index_title = "Pilot metrics are at /pilot-metrics/"
+
+
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
     # Change "household" here to move a member into another Household.
