@@ -461,7 +461,8 @@ def invite_problem(invite: Invite) -> str | None:
         if invite.household_id is None:
             return INVITE_UNKNOWN
         if invite.household.members.count() >= cap:
-            return f"That household already has {cap} members, which is the most one household can have."
+            people = f"{cap} member{'' if cap == 1 else 's'}"
+            return f"That household already has {people}, which is the most one household can have."
     elif invite.use_count >= invite.max_uses:
         return "This invite has already been used as many times as it allows. Please ask whoever sent it for a new one."
     return None
@@ -492,6 +493,27 @@ def personal_invite_for(user) -> Invite:
     return invite
 
 
+def household_invite_for(user) -> Invite:
+    """The link that brings a partner or housemate into the member's Household.
+
+    One per Household. It is limited by the member cap, not by a number of uses.
+    """
+    household = user.profile.household
+    invite = Invite.objects.filter(kind=Invite.Kind.JOIN_HOUSEHOLD, household=household).order_by("pk").first()
+    if invite is None:
+        invite = Invite.objects.create(
+            kind=Invite.Kind.JOIN_HOUSEHOLD,
+            household=household,
+            created_by=user,
+            max_uses=settings.HOUSEHOLD_MEMBER_CAP,
+        )
+    return invite
+
+
+def household_places_left(household: Household) -> int:
+    return max(settings.HOUSEHOLD_MEMBER_CAP - household.members.count(), 0)
+
+
 @transaction.atomic
 def use_invite(invite: Invite, user) -> Invite:
     """Count one use and apply what the Invite does. Call inside the sign-up transaction.
@@ -514,5 +536,7 @@ def use_invite(invite: Invite, user) -> Invite:
             profile.invited_by = invite.created_by
             profile.save(update_fields=["invited_by"])
     invite.use_count += 1
-    invite.save(update_fields=["use_count"])
+    # A household link is limited by the member cap alone; people may come and go.
+    invite.max_uses = max(invite.max_uses, invite.use_count)
+    invite.save(update_fields=["use_count", "max_uses"])
     return invite

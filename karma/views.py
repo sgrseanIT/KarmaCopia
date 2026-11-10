@@ -914,6 +914,9 @@ def settings_page(request):
         "form": form,
         "profile": profile,
         "household_members": list(profile.household.members_in_order),
+        "household_link": request.build_absolute_uri(services.household_invite_for(request.user).signup_path),
+        "household_places_left": services.household_places_left(profile.household),
+        "household_cap": settings.HOUSEHOLD_MEMBER_CAP,
         "legal_docs": list(LEGAL_DOCS.items()),
         "terms_version": settings.TERMS_VERSION,
     }

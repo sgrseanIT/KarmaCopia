@@ -34,6 +34,16 @@
       {% endfor %}
     </ul>
     {% if household_members|length == 1 %}<p class="muted small">Just you so far.</p>{% endif %}
+    {% if household_places_left %}
+      <p class="small" style="margin-top:12px">Send this link to a partner or housemate. Signing up through it puts them in your household. Only send it to people who live with you.</p>
+      <div class="invite-row">
+        <input id="household-url" type="text" value="{{ household_link }}" readonly aria-label="Household link">
+        <button class="btn btn-outline-dark" type="button" id="household-copy" onclick="navigator.clipboard.writeText(document.getElementById('household-url').value).then(function(){document.getElementById('household-copy').textContent='Copied'})">Copy</button>
+      </div>
+      <p class="muted small">A household can have up to {{ household_cap }} people. {{ household_places_left }} place{{ household_places_left|pluralize }} left.</p>
+    {% else %}
+      <p class="muted small" style="margin-top:12px">Your household is full: {{ household_cap }} people is the most one household can have.</p>
+    {% endif %}
   </section>
 
   <section class="card" style="margin-top:16px">

@@ -1469,3 +1469,70 @@ def test_personal_invite_link_rewards_the_inviter_and_runs_out(client, pilot):
 
     client.force_login(inviter)
     assert "no longer works" in client.get(reverse("network")).content.decode()
+
+
+@pytest.mark.django_db
+def test_household_link_puts_a_partner_in_the_same_household(client, pilot):
+    from karma.models import Household, Invite
+
+    me = make_user("me")
+    client.force_login(me)
+    page = client.get(reverse("settings")).content.decode()
+    link = Invite.objects.get(kind=Invite.Kind.JOIN_HOUSEHOLD)
+    assert link.household == me.profile.household
+    assert f"/signup/?invite={link.code}" in page and "5 places left" in page
+    client.get(reverse("settings"))
+    assert Invite.objects.count() == 1  # the same link every time
+    client.post(reverse("logout"))
+
+    page = client.get(link.signup_path).content.decode()
+    assert "joining the household of" in page and "Me" in page
+    households_before = Household.objects.count()
+    assert signup_with(client, link, username="partner", email="p@example.com", first_name="Pat").status_code == 302
+    partner = User.objects.get(username="partner")
+    assert partner.profile.household == me.profile.household
+    assert Household.objects.count() == households_before  # no new one
+    assert partner.profile.invited_by is None
+
+    # Both members see each other in Settings.
+    for viewer in (me, partner):
+        client.force_login(viewer)
+        resp = client.get(reverse("settings"))
+        assert [p.user for p in resp.context["household_members"]] == [me, partner]
+    assert "4 places left" in resp.content.decode()
+
+
+@pytest.mark.django_db
+def test_household_link_stops_at_the_member_cap(client, settings):
+    settings.HOUSEHOLD_MEMBER_CAP = 2
+    me, partner, third = make_user("me"), make_user("partner"), make_user("third")
+    link = services.household_invite_for(me)
+    services.use_invite(link, partner)
+    with pytest.raises(services.InviteError, match="already has 2 members"):
+        services.use_invite(link, third)
+    assert third.profile.household != me.profile.household
+    assert me.profile.household.members.count() == 2
+
+    # Through the page: refused in plain words, no account, and Settings says the home is full.
+    resp = signup_with(client, link)
+    assert resp.status_code == 302  # sign-up is open here, so they get a household of their own
+    assert User.objects.get(username="tom").profile.household != me.profile.household
+    client.post(reverse("logout"))
+    assert "already has 2 members" in client.get(link.signup_path).content.decode()
+    client.force_login(me)
+    assert "household is full" in client.get(reverse("settings")).content.decode()
+
+    # When someone leaves, the same link works again, however often it has been used.
+    partner.delete()
+    services.use_invite(link, third)
+    link.refresh_from_db()
+    assert link.use_count == 2 and me.profile.household.members.count() == 2
+
+
+@pytest.mark.django_db
+def test_full_household_link_is_refused_in_pilot_mode(client, pilot):
+    pilot.HOUSEHOLD_MEMBER_CAP = 1
+    link = services.household_invite_for(make_user("me"))
+    resp = signup_with(client, link)
+    assert resp.status_code == 200 and "already has 1 member," in resp.content.decode()
+    assert not User.objects.filter(username="tom").exists()
