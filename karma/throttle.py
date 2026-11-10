@@ -18,6 +18,23 @@ def client_ip(request) -> str:
     return request.META.get("HTTP_CF_CONNECTING_IP") or request.META.get("REMOTE_ADDR", "unknown")
 
 
+def over_limit(scope: str, ident, limit: int) -> bool:
+    """True once `ident` has used up its attempts in the current window."""
+    return cache.get(f"throttle:{scope}:{ident}", 0) >= limit
+
+
+def count_attempt(scope: str, ident, window_seconds: int) -> None:
+    """Record one attempt. The window starts at the first attempt."""
+    key = f"throttle:{scope}:{ident}"
+    if cache.get(key, 0) == 0:
+        cache.set(key, 1, timeout=window_seconds)
+    else:
+        try:
+            cache.incr(key)
+        except ValueError:
+            cache.set(key, 1, timeout=window_seconds)
+
+
 def throttle(scope: str, limit: int, window_seconds: int, methods=("POST",)):
     """Allow `limit` requests per client per window on the given methods, else 429."""
 
@@ -25,19 +42,12 @@ def throttle(scope: str, limit: int, window_seconds: int, methods=("POST",)):
         @wraps(view)
         def wrapped(request, *args, **kwargs):
             if request.method in methods:
-                key = f"throttle:{scope}:{client_ip(request)}"
-                count = cache.get(key, 0)
-                if count >= limit:
+                ident = client_ip(request)
+                if over_limit(scope, ident, limit):
                     resp = HttpResponse("Too many attempts. Please wait a few minutes and try again.", status=429)
                     resp["Retry-After"] = str(window_seconds)
                     return resp
-                if count == 0:
-                    cache.set(key, 1, timeout=window_seconds)
-                else:
-                    try:
-                        cache.incr(key)
-                    except ValueError:
-                        cache.set(key, 1, timeout=window_seconds)
+                count_attempt(scope, ident, window_seconds)
             return view(request, *args, **kwargs)
 
         return wrapped

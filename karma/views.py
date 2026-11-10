@@ -8,6 +8,7 @@ from django.http import Http404, HttpResponse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 
+from . import throttle as limits
 from .throttle import throttle
 from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
@@ -715,7 +716,9 @@ def karma(request):
 @login_required
 def promotions(request):
     score = KarmaEvent.score_for(request.user)
-    mine = UserCoupon.objects.filter(user=request.user).select_related("coupon")
+    mine = list(UserCoupon.objects.filter(user=request.user).select_related("coupon"))
+    for uc in mine:
+        uc.state = services.coupon_state(uc)
     held_ids = {uc.coupon_id for uc in mine}
     available, locked = [], []
     for c in Coupon.objects.filter(is_active=True):
@@ -738,6 +741,40 @@ def promotion_claim(request, pk):
         )
         messages.success(request, f"{coupon.grocer} coupon saved." if created else "You already have that coupon.")
     return redirect("promotions")
+
+
+TILL_ATTEMPTS = 5
+TILL_WINDOW_SECONDS = 900
+
+
+@login_required
+def coupon_use(request, pk):
+    """Use at the shop: shown at the till, where staff enter the till code. Once used it
+    becomes the redeemed confirmation."""
+    uc = get_object_or_404(UserCoupon.objects.select_related("coupon"), pk=pk, user=request.user)
+    error, status = None, 200
+    if request.method == "POST":
+        if limits.over_limit("till", request.user.pk, TILL_ATTEMPTS):
+            error = "Too many wrong codes. Please wait 15 minutes before trying again."
+            status = 429
+        else:
+            try:
+                services.redeem_coupon(uc, request.POST.get("till_code", ""))
+                return redirect("coupon_use", pk=uc.pk)
+            except services.WrongTillCode as exc:
+                limits.count_attempt("till", request.user.pk, TILL_WINDOW_SECONDS)
+                error = str(exc)
+            except services.CouponError:
+                pass  # the page itself says why, from the state below
+        uc.refresh_from_db()
+    ctx = {
+        "uc": uc,
+        "coupon": uc.coupon,
+        "state": services.coupon_state(uc),
+        "problem": services.coupon_problem(uc),
+        "error": error,
+    }
+    return render(request, "karma/coupon_use.html", ctx, status=status)
 
 
 @login_required

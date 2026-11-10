@@ -36,6 +36,7 @@ urlpatterns = [
     path("karma/", views.karma, name="karma"),
     path("promotions/", views.promotions, name="promotions"),
     path("promotions/<int:pk>/claim/", views.promotion_claim, name="promotion_claim"),
+    path("promotions/held/<int:pk>/", views.coupon_use, name="coupon_use"),
     path("sellers/", views.sellers, name="sellers"),
     path("sellers/<slug:slug>/", views.seller_detail, name="seller_detail"),
     path("foodbanks/", views.foodbanks, name="foodbanks"),

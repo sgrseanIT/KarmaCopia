@@ -590,7 +590,12 @@ class Coupon(models.Model):
     grocer = models.CharField(max_length=80)
     title = models.CharField(max_length=80, help_text="e.g. $10 off $50")
     details = models.CharField(max_length=200, blank=True)
-    code = models.CharField(max_length=40, blank=True)
+    code = models.CharField(max_length=40, blank=True, help_text="Shown to the member and the cashier.")
+    till_code = models.CharField(
+        max_length=40, blank=True,
+        help_text="Known only to the shop's staff, who enter it on the member's phone to mark the "
+        "offer used. Never shown to members. Blank: the member confirms it themselves.",
+    )
     min_karma = models.PositiveIntegerField(default=0)
     expires_on = models.DateField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
@@ -604,6 +609,14 @@ class Coupon(models.Model):
     @property
     def expiry_label(self) -> str:
         return relative_expiry(self.expires_on)
+
+    @property
+    def is_expired(self) -> bool:
+        return self.expires_on is not None and self.expires_on < timezone.localdate()
+
+    @property
+    def needs_till_code(self) -> bool:
+        return bool(self.till_code.strip())
 
 
 class UserCoupon(models.Model):

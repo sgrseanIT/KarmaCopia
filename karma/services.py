@@ -338,6 +338,66 @@ def coupon_for_request(request: Request) -> UserCoupon | None:
 
 
 # ---------------------------------------------------------------------------
+# Redemption: the one place a held Coupon is marked used
+# ---------------------------------------------------------------------------
+
+
+class CouponError(ShareError):
+    """Raised when a held Coupon cannot be redeemed."""
+
+
+class WrongTillCode(CouponError):
+    """The till code did not match. The only refusal worth retrying."""
+
+
+def _day(when) -> str:
+    return f"{when.day} {when:%B %Y}"
+
+
+def coupon_state(user_coupon: UserCoupon) -> str:
+    """used, withdrawn, expired or usable: what Promotions and the shop screen show."""
+    coupon = user_coupon.coupon
+    if user_coupon.redeemed_at:
+        return "used"
+    if not coupon.is_active:
+        return "withdrawn"
+    if coupon.is_expired:
+        return "expired"
+    return "usable"
+
+
+def coupon_problem(user_coupon: UserCoupon) -> str | None:
+    """Why this held Coupon cannot be used at all, in a sentence, or None when it can."""
+    state = coupon_state(user_coupon)
+    if state == "used":
+        return f"This offer was already used on {_day(timezone.localtime(user_coupon.redeemed_at))}."
+    if state == "withdrawn":
+        return "This offer has been withdrawn and can no longer be used."
+    if state == "expired":
+        return f"This offer expired on {_day(user_coupon.coupon.expires_on)}."
+    return None
+
+
+@transaction.atomic
+def redeem_coupon(user_coupon: UserCoupon, till_code: str = "") -> UserCoupon:
+    """Mark a held Coupon as used at the shop. Awards no Karma.
+
+    The shop's staff enter the shop's till code on the member's phone; a Coupon with no
+    till code is redeemed on the member's own confirmation.
+    """
+    user_coupon = UserCoupon.objects.select_for_update().select_related("coupon").get(pk=user_coupon.pk)
+    problem = coupon_problem(user_coupon)
+    if problem:
+        raise CouponError(problem)
+    expected = user_coupon.coupon.till_code.strip()
+    if expected and (till_code or "").strip().casefold() != expected.casefold():
+        raise WrongTillCode("That till code isn't right. Check it with the shop and try again.")
+    user_coupon.redeemed_at = timezone.now()
+    user_coupon.save(update_fields=["redeemed_at"])
+    return user_coupon
+
+
+# ---------------------------------------------------------------------------
 # Food banks
 # ---------------------------------------------------------------------------
 

@@ -1536,3 +1536,143 @@ def test_full_household_link_is_refused_in_pilot_mode(client, pilot):
     resp = signup_with(client, link)
     assert resp.status_code == 200 and "already has 1 member," in resp.content.decode()
     assert not User.objects.filter(username="tom").exists()
+
+
+# ---------------------------------------------------------------------------
+# Redeeming a Coupon at the shop
+# ---------------------------------------------------------------------------
+
+
+def hold(user, **coupon_kwargs):
+    coupon_kwargs.setdefault("grocer", "Erie Market")
+    coupon_kwargs.setdefault("title", "$5 off $25")
+    coupon_kwargs.setdefault("till_code", "Basil42")
+    coupon = Coupon.objects.create(**coupon_kwargs)
+    return UserCoupon.objects.create(user=user, coupon=coupon)
+
+
+@pytest.mark.django_db
+def test_redeem_coupon_marks_it_used_and_awards_no_karma():
+    me = make_user("me", karma=30)
+    uc = hold(me)
+    events_before = KarmaEvent.objects.count()
+    before = timezone.now()
+    services.redeem_coupon(uc, "  bASIL42 ")  # case and stray spaces do not matter
+    uc.refresh_from_db()
+    assert before <= uc.redeemed_at <= timezone.now()
+    assert KarmaEvent.objects.count() == events_before and KarmaEvent.score_for(me) == 30
+
+
+@pytest.mark.django_db
+def test_redeem_coupon_refusals_each_say_why():
+    me = make_user("me")
+    yesterday = timezone.localdate() - timedelta(days=1)
+
+    wrong = hold(me)
+    with pytest.raises(services.WrongTillCode, match="isn't right"):
+        services.redeem_coupon(wrong, "parsley")
+    with pytest.raises(services.WrongTillCode):
+        services.redeem_coupon(wrong, "")
+
+    used = hold(me, title="Used")
+    services.redeem_coupon(used, "basil42")
+    first_time = UserCoupon.objects.get(pk=used.pk).redeemed_at
+    with pytest.raises(services.CouponError, match="already used"):
+        services.redeem_coupon(used, "basil42")
+    assert UserCoupon.objects.get(pk=used.pk).redeemed_at == first_time
+
+    with pytest.raises(services.CouponError, match="expired"):
+        services.redeem_coupon(hold(me, title="Old", expires_on=yesterday), "basil42")
+    with pytest.raises(services.CouponError, match="withdrawn"):
+        services.redeem_coupon(hold(me, title="Gone", is_active=False), "basil42")
+    assert UserCoupon.objects.filter(redeemed_at__isnull=False).count() == 1
+
+    # Valid through its last day, and no till code means the member confirms it.
+    services.redeem_coupon(hold(me, title="Today", expires_on=timezone.localdate()), "basil42")
+    services.redeem_coupon(hold(me, title="No code", till_code=""))
+
+
+@pytest.mark.django_db
+def test_use_at_the_shop_screen_and_redeemed_confirmation(client):
+    me, other = make_user("me"), make_user("other")
+    uc = hold(me, code="KARMA5", details="One per visit.")
+    client.force_login(me)
+
+    promotions = client.get(reverse("promotions")).content.decode()
+    assert "Use at the shop" in promotions and reverse("coupon_use", args=[uc.pk]) in promotions
+
+    page = client.get(reverse("coupon_use", args=[uc.pk])).content.decode()
+    assert "Erie Market" in page and "$5 off $25" in page and "KARMA5" in page
+    assert "Basil42" not in page and "basil42" not in page.lower()  # the till code is never shown
+
+    resp = client.post(reverse("coupon_use", args=[uc.pk]), {"till_code": "nope"})
+    assert "isn&#x27;t right" in resp.content.decode() and "Basil42" not in resp.content.decode()
+    uc.refresh_from_db()
+    assert uc.redeemed_at is None
+
+    resp = client.post(reverse("coupon_use", args=[uc.pk]), {"till_code": "basil42"})
+    assert resp.status_code == 302
+    uc.refresh_from_db()
+    done = client.get(resp["Location"]).content.decode()
+    assert "Redeemed" in done and "Erie Market" in done and "$5 off $25" in done
+    assert str(timezone.localtime(uc.redeemed_at).year) in done and 'name="till_code"' not in done
+
+    promotions = client.get(reverse("promotions")).content.decode()
+    assert "Used" in promotions and "Use at the shop" not in promotions
+
+    # Someone else's held Coupon is not theirs to open.
+    client.force_login(other)
+    assert client.get(reverse("coupon_use", args=[uc.pk])).status_code == 404
+
+
+@pytest.mark.django_db
+def test_expired_and_withdrawn_coupons_offer_no_redemption(client):
+    me = make_user("me")
+    old = hold(me, title="Old", expires_on=timezone.localdate() - timedelta(days=1))
+    gone = hold(me, title="Gone", is_active=False)
+    client.force_login(me)
+    promotions = client.get(reverse("promotions")).content.decode()
+    assert "Expired" in promotions and "Withdrawn" in promotions and "Use at the shop" not in promotions
+    for uc, word in ((old, "expired"), (gone, "withdrawn")):
+        page = client.get(reverse("coupon_use", args=[uc.pk])).content.decode()
+        assert word in page and 'name="till_code"' not in page
+        client.post(reverse("coupon_use", args=[uc.pk]), {"till_code": "basil42"})
+        uc.refresh_from_db()
+        assert uc.redeemed_at is None
+
+
+@pytest.mark.django_db
+def test_wrong_till_codes_are_slowed_down_per_member(client):
+    me, other = make_user("me"), make_user("other")
+    uc, theirs = hold(me), hold(other, title="Theirs")
+    client.force_login(me)
+    for _ in range(5):
+        assert client.post(reverse("coupon_use", args=[uc.pk]), {"till_code": "guess"}).status_code == 200
+    resp = client.post(reverse("coupon_use", args=[uc.pk]), {"till_code": "basil42"})
+    assert resp.status_code == 429 and "Too many wrong codes" in resp.content.decode()
+    uc.refresh_from_db()
+    assert uc.redeemed_at is None  # even the right code waits
+    # The limit is the member's own: another member at the same address is unaffected.
+    client.force_login(other)
+    assert client.post(reverse("coupon_use", args=[theirs.pk]), {"till_code": "basil42"}).status_code == 302
+
+
+@pytest.mark.django_db
+def test_admin_sets_till_code_and_filters_held_coupons(client):
+    boss = User.objects.create_superuser("boss", password="pw")
+    a, b = make_user("ann"), make_user("bob")
+    used = hold(a)
+    services.redeem_coupon(used, "basil42")
+    hold(b, grocer="Other Shop", title="Free tote")
+    client.force_login(boss)
+
+    form = client.get(f"/admin/karma/coupon/{used.coupon.pk}/change/").content.decode()
+    assert 'name="till_code"' in form
+
+    def rows(query):
+        resp = client.get("/admin/karma/usercoupon/" + query)
+        return sorted(uc.user.username for uc in resp.context["cl"].result_list)
+
+    assert rows("") == ["ann", "bob"]
+    assert rows("?redeemed=yes") == ["ann"] and rows("?redeemed=no") == ["bob"]
+    assert rows("?coupon__grocer=Other+Shop") == ["bob"]

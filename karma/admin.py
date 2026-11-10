@@ -158,13 +158,42 @@ class ThreadAdmin(admin.ModelAdmin):
 
 @admin.register(Coupon)
 class CouponAdmin(admin.ModelAdmin):
-    list_display = ("grocer", "title", "min_karma", "expires_on", "is_active")
+    """Next month's offer is a new Coupon. Give each partner its own till code."""
+
+    list_display = ("grocer", "title", "min_karma", "expires_on", "is_active", "has_till_code", "redeemed")
     list_filter = ("is_active", "grocer")
+
+    @admin.display(description="Till code", boolean=True)
+    def has_till_code(self, obj):
+        return obj.needs_till_code
+
+    @admin.display(description="Redeemed")
+    def redeemed(self, obj):
+        return obj.holders.filter(redeemed_at__isnull=False).count()
+
+
+class RedeemedFilter(admin.SimpleListFilter):
+    title = "redeemed"
+    parameter_name = "redeemed"
+
+    def lookups(self, request, model_admin):
+        return [("yes", "Redeemed"), ("no", "Not redeemed")]
+
+    def queryset(self, request, queryset):
+        if self.value() in ("yes", "no"):
+            return queryset.filter(redeemed_at__isnull=self.value() == "no")
+        return queryset
 
 
 @admin.register(UserCoupon)
 class UserCouponAdmin(admin.ModelAdmin):
+    """Held Coupons. Redemption happens at the shop, so the time is not editable here."""
+
     list_display = ("user", "coupon", "reason", "earned_at", "redeemed_at")
+    list_filter = (RedeemedFilter, "coupon__grocer")
+    list_select_related = ("user", "coupon")
+    readonly_fields = ("redeemed_at",)
+    date_hierarchy = "redeemed_at"
 
 
 class ProductInline(admin.TabularInline):

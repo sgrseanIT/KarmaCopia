@@ -1,0 +1,46 @@
+{% extends "karma/base.html" %}
+
+{% block title %}{{ coupon.grocer }} - Karmacopia{% endblock %}
+{% block heading %}{% if state == "used" %}Redeemed{% else %}Use at the shop{% endif %}{% endblock %}
+
+{% block content %}
+  <div class="till {% if state == 'used' %}till-done{% elif state != 'usable' %}till-off{% endif %}">
+    <div class="till-shop">{{ coupon.grocer }}</div>
+    <div class="till-offer">{{ coupon.title }}</div>
+    {% if coupon.details %}<div class="till-details">{{ coupon.details }}</div>{% endif %}
+
+    {% if state == "used" %}
+      <div class="till-stamp">Redeemed</div>
+      <div class="till-when">{{ uc.redeemed_at|date:"l j F Y, g:i a" }}</div>
+      <p class="till-note">This offer has been used and cannot be used again.</p>
+    {% elif state == "usable" %}
+      {% if coupon.code %}<div class="till-code">Code <strong>{{ coupon.code }}</strong></div>{% endif %}
+      <div class="till-exp">{% if coupon.expires_on %}Valid until {{ coupon.expires_on|date:"j F Y" }}{% else %}No expiry{% endif %}</div>
+    {% else %}
+      <div class="till-stamp">{% if state == "expired" %}Expired{% else %}Withdrawn{% endif %}</div>
+      <p class="till-note">{{ problem }}</p>
+    {% endif %}
+  </div>
+
+  {% if state == "usable" %}
+    <section class="card">
+      {% if error %}<div class="status warn" role="alert">{{ error }}</div>{% endif %}
+      <form method="post" novalidate autocomplete="off">
+        {% csrf_token %}
+        {% if coupon.needs_till_code %}
+          <h3>For shop staff</h3>
+          <p class="small">Enter your till code to mark this offer as used.</p>
+          <div class="field">
+            <label for="till-code">Till code</label>
+            <input id="till-code" class="till-input" type="text" name="till_code" maxlength="40" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+          </div>
+          <button class="btn btn-primary btn-block" type="submit">Mark as used</button>
+        {% else %}
+          <p class="small">Show this screen to the cashier. Once they have applied the offer, mark it as used.</p>
+          <button class="btn btn-primary btn-block" type="submit">I've used this offer</button>
+        {% endif %}
+      </form>
+    </section>
+  {% endif %}
+  <p class="center"><a href="{% url 'promotions' %}">Back to Promotions</a></p>
+{% endblock %}

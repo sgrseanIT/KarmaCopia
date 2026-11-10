@@ -10,7 +10,18 @@
     <h3>Your coupons</h3>
     {% if mine %}
       {% for uc in mine %}
-        {% include "karma/_coupon.html" with uc=uc %}
+        <div class="{% if uc.state != 'usable' %}coupon-spent{% endif %}">{% include "karma/_coupon.html" with uc=uc %}</div>
+        <div class="coupon-state">
+          {% if uc.state == "usable" %}
+            <a class="btn btn-primary" href="{% url 'coupon_use' uc.pk %}">Use at the shop</a>
+          {% elif uc.state == "used" %}
+            <span class="pill pill-used">Used</span> <span class="small">on {{ uc.redeemed_at|date:"j M Y" }}</span>
+          {% elif uc.state == "expired" %}
+            <span class="pill pill-locked">Expired</span> <span class="small">on {{ uc.coupon.expires_on|date:"j M Y" }}</span>
+          {% else %}
+            <span class="pill pill-locked">Withdrawn</span> <span class="small">This offer is no longer available.</span>
+          {% endif %}
+        </div>
         <p class="muted small coupon-reason">{{ uc.reason }} &middot; {{ uc.earned_at|date:"j M" }}</p>
       {% endfor %}
     {% else %}

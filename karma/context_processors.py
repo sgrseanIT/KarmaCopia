@@ -25,6 +25,7 @@ TAB_ALIASES = {
     "request_detail": "inbox",
     "share_gone": "board",
     "karma": "me",
+    "coupon_use": "promotions",
     "seller_detail": "sellers",
     "share_report": "board",
 }
