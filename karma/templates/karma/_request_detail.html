@@ -67,6 +67,9 @@
         <div class="status">Cancelled.</div>
       {% endif %}
 
+    {% elif req.is_ours %}
+      <div class="status">{{ requester.display_name }} is in your household, so this one is for the neighbours to fill.</div>
+
     {% else %}
       {% if my_offer and my_offer.status == "pending" %}
         <div class="status">You offered. Waiting for {{ requester.display_name }}.</div>

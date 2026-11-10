@@ -901,3 +901,73 @@ def test_migration_gives_every_existing_user_one_household_and_keeps_karma():
     finally:
         User.objects.filter(username__in=["ann", "bob"]).delete()
         MigrationExecutor(connection).migrate(latest)
+
+
+def join_household(member, of):
+    member.profile.household = of.profile.household
+    member.profile.save()
+
+
+@pytest.mark.django_db
+def test_same_household_cannot_claim_or_offer():
+    me, partner, neighbour = make_user("me"), make_user("partner"), make_user("nb")
+    join_household(partner, of=me)
+    share = make_share(me, "Garlic")
+    with pytest.raises(services.ShareError, match="own household"):
+        services.claim_share(share, partner)
+    req = services.create_request(me, "Milk")
+    with pytest.raises(services.ShareError, match="own household"):
+        services.offer_on_request(req, partner)
+    assert not share.claims.exists() and not req.offers.exists()
+    # Between different Households nothing changes.
+    assert services.claim_share(share, neighbour).status == Claim.Status.PENDING
+    assert services.offer_on_request(req, neighbour).status == RequestOffer.Status.PENDING
+
+
+@pytest.mark.django_db
+def test_household_share_is_marked_ours_without_take_it(client):
+    me, partner, neighbour = make_user("me"), make_user("partner"), make_user("nb")
+    join_household(partner, of=me)
+    # Friends-only and far away, but still ours.
+    partner.profile.zip_code = "10001"
+    partner.profile.save()
+    ours = make_share(partner, "Garlic", visibility=Share.Visibility.FRIENDS)
+    theirs = make_share(neighbour, "Eggs")
+    client.force_login(me)
+
+    resp = client.get(reverse("board"))
+    by_pk = {s.pk: s for s in resp.context["shares"]}
+    assert by_pk[ours.pk].is_ours and not by_pk[theirs.pk].is_ours
+    assert "Ours" in resp.content.decode()
+
+    body = client.get(reverse("share_detail", args=[ours.pk])).content.decode()
+    assert "Take it" not in body and "your household" in body
+    assert "Take it" in client.get(reverse("share_detail", args=[theirs.pk])).content.decode()
+
+    # The view cannot be used to get round it either.
+    client.post(reverse("share_action", args=[ours.pk, "take"]))
+    assert not ours.claims.exists()
+
+
+@pytest.mark.django_db
+def test_household_requests_are_not_offered_for_help(client):
+    me, partner, neighbour = make_user("me"), make_user("partner"), make_user("nb")
+    join_household(partner, of=me)
+    ours = services.create_request(partner, "Milk")
+    theirs = services.create_request(neighbour, "Bread")
+    client.force_login(me)
+    resp = client.get(reverse("inbox"))
+    assert [r.pk for r in resp.context["neighbour_requests"]] == [theirs.pk]
+    assert client.get(reverse("board")).context["neighbour_requests"] == 1
+    body = client.get(reverse("request_detail", args=[ours.pk])).content.decode()
+    assert "I have some" not in body and "your household" in body
+
+
+@pytest.mark.django_db
+def test_household_shares_are_not_suggested_as_alternatives():
+    me, partner, neighbour = make_user("me"), make_user("partner"), make_user("nb")
+    join_household(partner, of=me)
+    make_share(partner, "Milk")
+    theirs = make_share(neighbour, "Milk")
+    food = FoodItem.objects.get(name="Milk")
+    assert [s.pk for s in services.alternatives_for(food, me)] == [theirs.pk]

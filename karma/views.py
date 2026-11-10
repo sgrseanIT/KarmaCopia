@@ -85,6 +85,7 @@ class Viewer:
         self.user = user
         self.profile = user.profile
         self.friend_ids = Friendship.friend_ids(user)
+        self.household_ids = services.household_user_ids(user)
 
     def annotate(self, obj, owner):
         owner_profile = owner.profile
@@ -92,10 +93,12 @@ class Viewer:
         obj.distance_label = distance_label(obj.distance)
         obj.is_mine = owner.pk == self.user.pk
         obj.is_friend = owner.pk in self.friend_ids
+        # From another member of my Household: shown, but never takeable.
+        obj.is_ours = not obj.is_mine and owner.pk in self.household_ids
         return obj
 
     def can_see(self, obj):
-        if obj.is_mine or obj.is_friend:
+        if obj.is_mine or obj.is_ours or obj.is_friend:
             return True
         if obj.visibility == Share.Visibility.FRIENDS:
             return False
@@ -221,7 +224,7 @@ def _open_requests_for(viewer: Viewer):
     )
     for req in qs:
         viewer.annotate(req, req.requester)
-        if viewer.can_see(req):
+        if viewer.can_see(req) and not req.is_ours:
             req.my_offer = req.offer_by(viewer.user)
             out.append(req)
     return out

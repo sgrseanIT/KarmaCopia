@@ -12,7 +12,7 @@
     <div class="owner-row">
       <img class="avatar" src="{{ owner.avatar_url }}" alt="">
       <div>
-        <div class="owner-name">{{ owner.display_name }}{% if share.is_mine %} (you){% endif %}</div>
+        <div class="owner-name">{{ owner.display_name }}{% if share.is_mine %} (you){% elif share.is_ours %} (your household){% endif %}</div>
         <div class="muted small">Karma {{ owner.karma_score }} &middot; {{ owner.completed_share_count }} share{{ owner.completed_share_count|pluralize }} completed</div>
       </div>
     </div>
@@ -89,6 +89,9 @@
         <div class="status">{{ owner.display_name }} gave this to someone else.</div>
       {% endif %}
 
+    {% elif share.is_ours %}
+      <div class="status">This is ours. {{ owner.display_name }} shared it from your household, so it is for the neighbours to take.</div>
+
     {% else %}
       {% if share.status == "open" %}
         {% if share.interested_count %}<div class="muted small">{{ share.interested_count }} other{{ share.interested_count|pluralize }} interested</div>{% endif %}
@@ -104,7 +107,7 @@
         <div class="status">No longer available.</div>
       {% endif %}
     {% endif %}
-    {% if not share.is_mine %}
+    {% if not share.is_mine and not share.is_ours %}
       <p class="report-link"><a href="{% url 'share_report' share.pk %}?next={{ next }}" hx-get="{% url 'share_report' share.pk %}?next={{ next }}" hx-target="#modal">Report this item</a></p>
     {% endif %}
   </div>

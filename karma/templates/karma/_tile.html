@@ -5,7 +5,7 @@
    aria-label="{{ s.title }} from {{ s.owner.profile.display_name }}, {{ s.expiry_label }}">
   <div class="tile-top">
     <span class="pills">
-      {% if s.is_mine %}<span class="pill pill-mine">Yours</span>{% endif %}
+      {% if s.is_mine %}<span class="pill pill-mine">Yours</span>{% elif s.is_ours %}<span class="pill pill-mine">Ours</span>{% endif %}
       {% if s.is_expiring_soon %}<span class="pill pill-urgent">{{ s.expiry_label }}</span>{% endif %}
     </span>
     <img class="tile-avatar" src="{{ s.owner.profile.avatar_url }}" alt="" title="{{ s.owner.profile.display_name }}">
@@ -15,7 +15,7 @@
     <div class="meta">
       {% if s.quantity %}<span>{{ s.quantity }}</span>{% endif %}
       {% if not s.is_expiring_soon %}<span>{{ s.expiry_label }}</span>{% endif %}
-      {% if s.distance_label and not s.is_mine %}<span>{{ s.distance_label }}</span>{% endif %}
+      {% if s.distance_label and not s.is_mine and not s.is_ours %}<span>{{ s.distance_label }}</span>{% endif %}
     </div>
   </div>
 </a>

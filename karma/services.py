@@ -18,6 +18,7 @@ from .models import (
     Friendship,
     KarmaEvent,
     Message,
+    Profile,
     Report,
     Request,
     RequestOffer,
@@ -33,6 +34,23 @@ class ShareError(Exception):
 
 
 # ---------------------------------------------------------------------------
+# Households
+# ---------------------------------------------------------------------------
+
+
+def household_user_ids(user) -> set[int]:
+    """Everyone in the user's Household, the user included."""
+    return set(
+        Profile.objects.filter(household_id=user.profile.household_id).values_list("user_id", flat=True)
+    )
+
+
+def same_household(user, other_user_id: int) -> bool:
+    """True when the other person is a different member of the user's Household."""
+    return other_user_id != user.pk and other_user_id in household_user_ids(user)
+
+
+# ---------------------------------------------------------------------------
 # Shares and claims
 # ---------------------------------------------------------------------------
 
@@ -40,6 +58,8 @@ class ShareError(Exception):
 def claim_share(share: Share, user) -> Claim:
     if share.owner_id == user.pk:
         raise ShareError("You can't take your own item.")
+    if same_household(user, share.owner_id):
+        raise ShareError("That's from your own household. Sharing inside one home doesn't count.")
     if not share.is_open:
         raise ShareError("That item is no longer available.")
     existing = share.claim_by(user)
@@ -161,6 +181,8 @@ def create_request(user, food_name: str, quantity: str = "", note: str = "", vis
 def offer_on_request(request: Request, user) -> RequestOffer:
     if request.requester_id == user.pk:
         raise ShareError("That's your own request.")
+    if same_household(user, request.requester_id):
+        raise ShareError("That request is from your own household. Sharing inside one home doesn't count.")
     if not request.is_open:
         raise ShareError("This request is no longer open.")
     if request.offer_by(user):
@@ -277,7 +299,7 @@ def alternatives_for(food_item: FoodItem, viewer, exclude_share: Share | None = 
     """Other open shares of the same food the viewer could take."""
     qs = (
         Share.objects.filter(status=Share.Status.OPEN, food_item=food_item)
-        .exclude(owner=viewer)
+        .exclude(owner_id__in=household_user_ids(viewer))
         .select_related("owner__profile", "food_item")
     )
     if exclude_share:
