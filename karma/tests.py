@@ -1973,3 +1973,70 @@ def test_a_mail_failure_does_not_break_posting_and_is_retried(monkeypatch, mailo
     monkeypatch.setattr(EmailMessage, "send", real_send)
     services.post_message(thread, giver, "Hello again")
     assert len(mailoutbox) == 1
+
+
+# ---------------------------------------------------------------------------
+# Password reset
+# ---------------------------------------------------------------------------
+
+
+def reset_link(email):
+    import re
+
+    return re.search(r"https?://\S+", email.body).group(0)
+
+
+@pytest.mark.django_db
+def test_password_reset_by_email(client, mailoutbox, settings):
+    settings.DEMO_LOGIN = False
+    me = make_user("me")
+    assert reverse("password_reset") in client.get(reverse("login")).content.decode()
+
+    resp = client.post(reverse("password_reset"), {"email": "me@example.com"}, follow=True)
+    known = resp.content.decode()
+    assert "Check your email" in known
+    (email,) = mailoutbox
+    assert email.to == ["me@example.com"]
+    link = reset_link(email)
+    assert link.startswith("http://testserver/password/reset/")  # the instance's own hostname
+
+    # The same confirmation whether or not the address has an account, and no email.
+    resp = client.post(reverse("password_reset"), {"email": "nobody@example.com"}, follow=True)
+    assert resp.content.decode() == known and len(mailoutbox) == 1
+
+    resp = client.get(link, follow=True)
+    assert "Choose a new password" in resp.content.decode()
+    form_url = resp.redirect_chain[-1][0]
+    new = {"new_password1": "an-even-stronger-passw0rd", "new_password2": "an-even-stronger-passw0rd"}
+    resp = client.post(form_url, new)
+    assert resp.status_code == 302 and resp["Location"] == reverse("board")
+    me.refresh_from_db()
+    assert me.check_password("an-even-stronger-passw0rd")
+    assert client.get(reverse("board")).status_code == 200  # signed in
+
+    # Single use: the link is dead once the password has changed.
+    client.post(reverse("logout"))
+    assert "no longer works" in client.get(link, follow=True).content.decode()
+
+
+@pytest.mark.django_db
+def test_password_reset_requests_are_rate_limited(client, mailoutbox):
+    for _ in range(5):
+        assert client.post(reverse("password_reset"), {"email": "x@example.com"}).status_code == 302
+    assert client.post(reverse("password_reset"), {"email": "x@example.com"}).status_code == 429
+    assert client.get(reverse("password_reset")).status_code == 200
+
+
+@pytest.mark.django_db
+def test_demo_neighbours_cannot_be_reset_where_demo_login_is_on(client, mailoutbox, settings):
+    make_user("sean")
+    make_user("ann")
+    settings.DEMO_LOGIN = True
+    resp = client.post(reverse("password_reset"), {"email": "sean@example.com"}, follow=True)
+    assert "Check your email" in resp.content.decode() and mailoutbox == []
+    client.post(reverse("password_reset"), {"email": "ann@example.com"})
+    assert [m.to for m in mailoutbox] == [["ann@example.com"]]  # a real account still can
+    # On a pilot instance someone called Sean is a real member.
+    settings.DEMO_LOGIN = False
+    client.post(reverse("password_reset"), {"email": "sean@example.com"})
+    assert len(mailoutbox) == 2

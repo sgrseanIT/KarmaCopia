@@ -2,7 +2,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import LoginView, PasswordResetConfirmView, PasswordResetView
+from django.urls import reverse_lazy
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.utils import timezone
@@ -19,6 +20,7 @@ from . import services
 from .context_processors import inbox_count_for
 from .forms import (
     CupboardAddForm,
+    MemberPasswordResetForm,
     ProfileForm,
     ReportForm,
     SettingsForm,
@@ -164,6 +166,32 @@ class ThrottledLoginView(LoginView):
     @method_decorator(throttle("login", limit=20, window_seconds=900))
     def dispatch(self, request, *args, **kwargs):
         return super().dispatch(request, *args, **kwargs)
+
+
+class ThrottledPasswordResetView(PasswordResetView):
+    """Ask for a reset link. The answer is the same whether or not the address has an account."""
+
+    form_class = MemberPasswordResetForm
+    template_name = "karma/password_reset.html"
+    email_template_name = "karma/email/password_reset.txt"
+    subject_template_name = "karma/email/password_reset_subject.txt"
+    success_url = reverse_lazy("password_reset_sent")
+
+    @method_decorator(throttle("password_reset", limit=5, window_seconds=3600))
+    def dispatch(self, request, *args, **kwargs):
+        return super().dispatch(request, *args, **kwargs)
+
+
+class MemberPasswordResetConfirmView(PasswordResetConfirmView):
+    """Choose a new password from the emailed link, then go straight in."""
+
+    template_name = "karma/password_reset_confirm.html"
+    post_reset_login = True
+    success_url = reverse_lazy("board")
+
+
+def password_reset_sent(request):
+    return render(request, "karma/password_reset_sent.html")
 
 
 @throttle("demo", limit=60, window_seconds=600, methods=("GET", "POST"))

@@ -9,6 +9,13 @@ urlpatterns = [
     path("signup/", views.signup, name="signup"),
     path("login/", views.ThrottledLoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("password/forgot/", views.ThrottledPasswordResetView.as_view(), name="password_reset"),
+    path("password/forgot/sent/", views.password_reset_sent, name="password_reset_sent"),
+    path(
+        "password/reset/<uidb64>/<token>/",
+        views.MemberPasswordResetConfirmView.as_view(),
+        name="password_reset_confirm",
+    ),
     path("demo/<slug:username>/", views.demo_login, name="demo_login"),
     path("terms/", views.legal, {"doc": "terms"}, name="terms"),
     path("privacy/", views.legal, {"doc": "privacy"}, name="privacy"),

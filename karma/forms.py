@@ -2,7 +2,7 @@ from django import forms
 from django.conf import settings
 from django.db import transaction
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import PasswordResetForm, UserCreationForm
 
 from django.urls import reverse
 from django.utils.html import format_html
@@ -248,3 +248,18 @@ class ProfileForm(forms.ModelForm):
         if commit:
             user.save(update_fields=["first_name"])
         return profile
+
+
+# Accounts anyone can sign in to with one tap on a demo instance.
+DEMO_USERNAMES = ["sean", "diana", "james", "jessica", "tom"]
+
+
+class MemberPasswordResetForm(PasswordResetForm):
+    """Password reset by email. On a demo instance the shared demo neighbours are left out,
+    so a visitor cannot take one over or lock the others out."""
+
+    def get_users(self, email):
+        users = super().get_users(email)
+        if settings.DEMO_LOGIN:
+            return (u for u in users if u.username not in DEMO_USERNAMES)
+        return users
