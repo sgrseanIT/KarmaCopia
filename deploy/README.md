@@ -6,7 +6,49 @@ Public traffic arrives through a Cloudflare Tunnel at https://www.karmacopia.app
 port 8000 is not open on the LAN any more, only SSH on 22. The first-install steps
 below still describe the LAN-only starting point, which is how a fresh box begins.
 
+## Instances
+
+The same scripts run more than one copy of the app on this box. Each instance has its own
+checkout, environment file, database, media folder, port and systemd service, so one can
+be updated or broken without touching the other.
+
+| Instance | For | Home | Port | Service | Database and role | Address |
+|---|---|---|---|---|---|---|
+| `demo` (the default) | Investors | `/opt/karmacopia` | 8000 | `karmacopia` | `karmacopia` | www.karmacopia.app |
+| `pilot` | Pilot households | `/opt/karmacopia/pilot` | 8001 | `karmacopia-pilot` | `karmacopia_pilot` | app.karmacopia.app |
+
+Run with no instance name, every script acts on the demo exactly as it always has. Any
+instance other than the demo is set up in pilot mode: sign-up needs an Invite, the demo
+login is off, there is no demo data and no nightly reseed. `instance.sh` holds the naming
+rules; another name works too if you give it a port (`PORT=8002 sudo -E bash
+setup-server.sh staging`).
+
+### Bringing up the pilot instance
+
+1. In the Cloudflare dashboard, add a public hostname to the existing tunnel:
+   `app.karmacopia.app`, service type HTTP, URL `localhost:8001`.
+2. On the server, as a sudo user:
+
+```bash
+sudo bash /opt/karmacopia/app/deploy/setup-server.sh pilot       # checkout, env file, catalog, admin, service
+sudo bash /opt/karmacopia/app/deploy/setup-postgres.sh pilot     # its own database and role
+sudo -iu karmacopia /opt/karmacopia/app/deploy/set-public-host.sh -i pilot app.karmacopia.app
+```
+
+3. Add the email settings to `/opt/karmacopia/pilot/karmacopia.env` (see
+   `karmacopia.env.example`), restart with `sudo systemctl restart karmacopia-pilot`, and
+   check them: `cd /opt/karmacopia/pilot/app && set -a && . ../karmacopia.env && set +a &&
+   uv run manage.py send_test_email you@example.com`.
+4. Sign in to `https://app.karmacopia.app/admin/` as `admin` (password in
+   `/opt/karmacopia/pilot/admin-password.txt`) and create the first Invite.
+
+Check afterwards: `https://www.karmacopia.app/` still shows the investor homepage,
+`https://app.karmacopia.app/` opens on the sign-in page, and
+`systemctl list-timers 'karmacopia*'` shows a reseed timer for the demo only.
+
 ## One-time server setup (as a sudo user)
+
+`sudo bash setup-server.sh` does all of this for the demo. The manual steps, for reference:
 
 ```bash
 # System packages
@@ -80,33 +122,45 @@ codes in front of the hostname; no app change needed.
 ## Updating
 
 ```bash
-sudo -iu karmacopia /opt/karmacopia/app/deploy/deploy.sh
+sudo -iu karmacopia /opt/karmacopia/app/deploy/deploy.sh          # the demo
+sudo -iu karmacopia /opt/karmacopia/app/deploy/deploy.sh pilot    # the pilot
 ```
+
+Each instance pulls into its own checkout, so the usual order is the demo first, look at
+it, then the pilot. After a demo deploy that changes the terms version or adds a required
+field to demo data, run `reseed.sh` once so the demo neighbours are rebuilt straight away
+and not at the next nightly reseed.
 
 ## Logs
 
 ```bash
-sudo journalctl -u karmacopia -f
+sudo journalctl -u karmacopia -f          # the demo
+sudo journalctl -u karmacopia-pilot -f    # the pilot
 ```
 
 ## Scripts
 
 | Script | Run as | Does |
 |---|---|---|
-| `setup-server.sh` | root | First install: service user, sudoers, ufw, clone, env, migrate, seed, systemd. Idempotent. |
-| `deploy.sh` | karmacopia | Update: pull, sync, migrate, collectstatic, restart. |
-| `reseed.sh` | karmacopia | Wipe and recreate the demo users and their data. |
-| `setup-postgres.sh` | root | Install Postgres, create the database and role, point the app at it, reseed. |
-| `setup-tunnel.sh` | root | Install cloudflared, connect the tunnel, add the public hostname to the app settings. |
+| `setup-server.sh [instance]` | root | First install of an instance: service user, sudoers, clone, env file, migrate, seed, systemd. Idempotent. The demo also gets ufw and the reseed timer; other instances get the food catalog and no demo data. |
+| `deploy.sh [instance]` | karmacopia | Update: pull, sync, migrate, collectstatic, food catalog, restart. |
+| `setup-postgres.sh [instance]` | root | Install Postgres, create the instance's database and role, point the app at it, seed. |
+| `set-public-host.sh [-i instance] host...` | karmacopia | Add public hostnames to the instance's settings and restart it. |
+| `reseed.sh` | karmacopia | Demo only: wipe and recreate the demo users and their data. |
+| `setup-tunnel.sh` | root | Demo only, first install: install cloudflared, connect the tunnel, add the hostname. |
+| `instance.sh` | (sourced) | Where an instance lives, from its name. |
 
 ## Postgres
 
 ```bash
-sudo bash /opt/karmacopia/app/deploy/setup-postgres.sh
+sudo bash /opt/karmacopia/app/deploy/setup-postgres.sh            # the demo
+sudo bash /opt/karmacopia/app/deploy/setup-postgres.sh pilot      # the pilot
 ```
 
-Writes `DJANGO_DATABASE_URL` into the env file and reseeds. SQLite stays on disk but is
-no longer used. Media files are unaffected.
+Writes `DJANGO_DATABASE_URL` into the instance's env file and seeds it (the demo
+neighbourhood for the demo, the food catalog for any other instance). Each instance has
+its own database and its own role, so one cannot read the other's data. SQLite stays on
+disk but is no longer used; nothing is copied across from it. Media files are unaffected.
 
 ## Public URL with a Cloudflare Tunnel
 
