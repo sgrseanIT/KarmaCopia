@@ -25,6 +25,11 @@
   <section class="card">
     <h3>Invite a neighbour</h3>
     <p class="small">Share this link. When they finish setup you both become friends and you earn +{{ invite_points }} Karma.</p>
+    {% if invite.uses_left %}
+      <p class="muted small">Good for {{ invite.uses_left }} more sign-up{{ invite.uses_left|pluralize }} ({{ invite.use_count }} of {{ invite.max_uses }} used).</p>
+    {% else %}
+      <p class="status warn">All {{ invite.max_uses }} of your invites have been used, so this link no longer works.</p>
+    {% endif %}
     <div class="invite-row">
       <input id="invite-url" type="text" value="{{ invite_url }}" readonly>
       <button class="btn btn-outline-dark" type="button" onclick="navigator.clipboard.writeText(document.getElementById('invite-url').value).then(function(){document.getElementById('copy-btn').textContent='Copied'})" id="copy-btn">Copy</button>

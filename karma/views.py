@@ -851,7 +851,8 @@ def network(request):
             .exclude(pk__in=pending_ids)
             .select_related("profile")[:10]
         )
-    invite_url = request.build_absolute_uri(reverse("signup") + f"?ref={user.profile.invite_code}")
+    invite = services.personal_invite_for(user)
+    invite_url = request.build_absolute_uri(invite.signup_path)
     ctx = {
         "friends": friends,
         "incoming": incoming,
@@ -859,6 +860,8 @@ def network(request):
         "q": q,
         "results": results,
         "invite_url": invite_url,
+        "invite": invite,
+        "invite_problem": services.invite_problem(invite),
         "invite_points": KarmaEvent.POINTS[KarmaEvent.Reason.INVITE_ACCEPTED],
     }
     return render(request, "karma/network.html", ctx)

@@ -1430,3 +1430,42 @@ def test_founder_manages_invites_in_the_admin(client):
     })
     invite.refresh_from_db()
     assert not invite.is_active and invite.use_count == 1
+
+
+@pytest.mark.django_db
+def test_personal_invite_link_rewards_the_inviter_and_runs_out(client, pilot):
+    from karma.models import Invite
+
+    pilot.PERSONAL_INVITE_USES = 2
+    inviter = make_user("inviter", karma=10)
+    assert not Invite.objects.exists()
+    client.force_login(inviter)
+    page = client.get(reverse("network")).content.decode()
+    invite = Invite.objects.get()  # created on first view
+    assert invite.created_by == inviter and invite.is_personal and invite.max_uses == 2
+    assert f"/signup/?invite={invite.code}" in page and "Good for 2 more sign-ups" in page
+    client.get(reverse("network"))
+    assert Invite.objects.count() == 1  # and only once
+    client.post(reverse("logout"))
+
+    # A neighbour signs up through it, in pilot mode.
+    page = client.get(invite.signup_path).content.decode()
+    assert "Inviter" in page and "invited you" in page
+    assert signup_with(client, invite, username="newbie", email="n@example.com").status_code == 302
+    newbie = User.objects.get(username="newbie")
+    assert newbie.profile.invited_by == inviter
+    assert KarmaEvent.score_for(inviter) == 10  # not until Setup is finished
+    client.post(reverse("setup"), {"add_as_you_go": "on"})
+    assert KarmaEvent.score_for(inviter) == 15 and inviter.pk in Friendship.friend_ids(newbie)
+    client.post(reverse("setup"), {"add_as_you_go": "on"})
+    assert KarmaEvent.score_for(inviter) == 15  # rewarded once
+    client.post(reverse("logout"))
+
+    signup_with(client, invite, username="second", email="s@example.com")
+    client.post(reverse("logout"))
+    resp = signup_with(client, invite, username="third", email="t@example.com")
+    assert "used as many times" in resp.content.decode()
+    assert not User.objects.filter(username="third").exists()
+
+    client.force_login(inviter)
+    assert "no longer works" in client.get(reverse("network")).content.decode()

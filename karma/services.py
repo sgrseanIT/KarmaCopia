@@ -479,6 +479,19 @@ def lookup_invite(code: str | None) -> tuple[Invite | None, str | None]:
     return (None, problem) if problem else (invite, None)
 
 
+def personal_invite_for(user) -> Invite:
+    """The member's own invite link, made the first time they look at it."""
+    invite = Invite.objects.filter(created_by=user, is_personal=True).order_by("pk").first()
+    if invite is None:
+        invite = Invite.objects.create(
+            created_by=user,
+            is_personal=True,
+            kind=Invite.Kind.NEW_HOUSEHOLD,
+            max_uses=settings.PERSONAL_INVITE_USES,
+        )
+    return invite
+
+
 @transaction.atomic
 def use_invite(invite: Invite, user) -> Invite:
     """Count one use and apply what the Invite does. Call inside the sign-up transaction.
