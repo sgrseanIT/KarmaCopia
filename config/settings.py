@@ -63,6 +63,10 @@ if PILOT_MODE and DEMO_LOGIN:
 # set. Raise it when the wording changes; each acceptance records the version agreed to.
 TERMS_VERSION = env('KARMACOPIA_TERMS_VERSION', '2026-11-draft')
 
+# Optional: one or two sentences on what changed in this version, shown to members who are
+# asked to accept again.
+TERMS_CHANGE_NOTE = env('KARMACOPIA_TERMS_CHANGE_NOTE', '')
+
 # Shown on the public homepage as "Talk to the founder". Leave unset to show no address.
 CONTACT_EMAIL = env('KARMACOPIA_CONTACT_EMAIL', '')
 
@@ -94,6 +98,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'django_htmx.middleware.HtmxMiddleware',
+    'karma.middleware.TermsMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'

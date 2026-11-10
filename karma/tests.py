@@ -49,8 +49,12 @@ SIGNUP = {
 }
 
 
-def make_user(name, zip_code="94501", karma=0, setup_done=True):
+def make_user(name, zip_code="94501", karma=0, setup_done=True, accepted_terms=True):
+    from karma.models import TermsAcceptance
+
     user = User.objects.create_user(username=name, password="pw", first_name=name.title())
+    if accepted_terms:
+        TermsAcceptance.record(user)
     p = user.profile
     p.zip_code = zip_code
     p.setup_done = setup_done
@@ -1186,3 +1190,83 @@ def test_demo_seed_records_acceptance_for_the_demo_neighbours(settings, tmp_path
     call_command("seed_demo", stdout=StringIO())
     assert all(TermsAcceptance.has_current(u) for u in User.objects.all())
     assert User.objects.count() == 5
+
+
+@pytest.mark.django_db
+def test_member_who_has_not_accepted_is_sent_to_the_acceptance_page(client):
+    from karma.models import TermsAcceptance
+
+    me = make_user("me", accepted_terms=False)
+    client.force_login(me)
+    for name in ("board", "cupboard", "inbox", "me", "settings", "promotions"):
+        resp = client.get(reverse(name))
+        assert resp.status_code == 302 and resp["Location"].startswith(reverse("terms_accept")), name
+    # A POST is stopped too, and nothing is created.
+    resp = client.post(reverse("request_create"), {"food_name": "Milk"})
+    assert resp["Location"] == reverse("terms_accept") and not Request.objects.exists()
+
+    # Still reachable: the documents, the acceptance page, static files, the admin, sign-out.
+    for name in ("terms", "privacy", "safety", "terms_accept"):
+        assert client.get(reverse(name)).status_code == 200
+    assert reverse("terms_accept") not in client.get("/admin/").get("Location", "")
+    assert reverse("terms_accept") not in client.get("/static/css/app.css").get("Location", "")
+    page = client.get(reverse("terms_accept")).content.decode()
+    assert reverse("logout") in page and f'href="{reverse("board")}"' not in page  # no app menu
+
+    # Ticking nothing does not get past it.
+    resp = client.post(reverse("terms_accept"), {"next": "/cupboard/"})
+    assert resp.status_code == 200 and not TermsAcceptance.objects.exists()
+
+    resp = client.post(reverse("terms_accept"), {"next": "/cupboard/", "accept_terms": "on"})
+    assert resp["Location"] == "/cupboard/"
+    assert TermsAcceptance.has_current(me)
+    assert client.get(reverse("cupboard")).status_code == 200
+
+    client.post(reverse("logout"))
+    assert reverse("terms_accept") not in client.get(reverse("board"))["Location"]
+
+
+@pytest.mark.django_db
+def test_acceptance_page_returns_the_member_to_where_they_were_going(client):
+    client.force_login(make_user("me", accepted_terms=False))
+    resp = client.get(reverse("board") + "?f=mine")
+    assert resp["Location"] == reverse("terms_accept") + "?next=%2Fboard%2F%3Ff%3Dmine"
+    resp = client.post(reverse("terms_accept"), {"next": "/board/?f=mine", "accept_terms": "on"})
+    assert resp["Location"] == "/board/?f=mine"
+    # An outside address is never followed.
+    client.force_login(make_user("other", accepted_terms=False))
+    resp = client.post(reverse("terms_accept"), {"next": "https://evil.example/", "accept_terms": "on"})
+    assert resp["Location"] == reverse("board")
+
+
+@pytest.mark.django_db
+def test_raising_the_version_asks_everyone_again_and_only_once(client, settings):
+    from karma.models import TermsAcceptance
+
+    me = make_user("me")
+    client.force_login(me)
+    assert client.get(reverse("board")).status_code == 200  # accepted: never redirected
+
+    settings.TERMS_VERSION = "next-version"
+    settings.TERMS_CHANGE_NOTE = "We added a line about allergens."
+    resp = client.get(reverse("board"))
+    assert resp.status_code == 302 and reverse("terms_accept") in resp["Location"]
+    page = client.get(reverse("terms_accept")).content.decode()
+    assert "have changed" in page and "allergens" in page and "next-version" in page
+
+    client.post(reverse("terms_accept"), {"accept_terms": "on"})
+    assert client.get(reverse("board")).status_code == 200
+    assert sorted(TermsAcceptance.objects.filter(user=me).values_list("version", flat=True)) == sorted(
+        ["2026-11-draft", "next-version"]
+    )
+
+
+@pytest.mark.django_db
+def test_htmx_requests_do_not_loop_when_terms_are_outstanding(client):
+    client.force_login(make_user("me", accepted_terms=False))
+    # The inbox badge poll gets an empty answer: nothing is swapped in and nothing redirects.
+    resp = client.get(reverse("inbox_badge"), HTTP_HX_REQUEST="true")
+    assert resp.status_code == 204 and "HX-Redirect" not in resp and "Location" not in resp
+    # A tap that loads a panel sends the whole page to the acceptance screen instead.
+    resp = client.get(reverse("share_create"), HTTP_HX_REQUEST="true")
+    assert resp.status_code == 204 and resp["HX-Redirect"] == reverse("terms_accept")

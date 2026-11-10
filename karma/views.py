@@ -218,6 +218,32 @@ def legal(request, doc):
 
 
 @login_required
+def terms_accept(request):
+    """Shown when the documents have changed since the member last agreed."""
+    from .models import TermsAcceptance
+
+    target = _next_url(request)
+    if TermsAcceptance.has_current(request.user):
+        return redirect(target)
+    error = None
+    if request.method == "POST":
+        if request.POST.get("accept_terms"):
+            TermsAcceptance.record(request.user)
+            return redirect(target)
+        error = "Please tick the box to carry on, or sign out below."
+    ctx = {
+        "bare_page": True,
+        "docs": list(LEGAL_DOCS.items()),
+        "terms_version": settings.TERMS_VERSION,
+        "change_note": settings.TERMS_CHANGE_NOTE,
+        "first_time": not TermsAcceptance.objects.filter(user=request.user).exists(),
+        "error": error,
+        "next": target,
+    }
+    return render(request, "karma/terms_accept.html", ctx)
+
+
+@login_required
 def setup(request):
     profile = request.user.profile
     form = SetupForm(request.POST or None, initial={"add_as_you_go": profile.add_as_you_go})

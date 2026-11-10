@@ -1,0 +1,28 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Terms - Karmacopia{% endblock %}
+
+{% block content %}
+  <div class="auth-card">
+    <div class="wordmark on-light">Karmacopia</div>
+    <h2>{% if first_time %}Before you carry on{% else %}Our terms have changed{% endif %}</h2>
+    {% if first_time %}
+      <p>Please read and accept these three documents.</p>
+    {% else %}
+      <p>We have updated the documents below. Please read them and accept the new version to carry on.</p>
+    {% endif %}
+    {% if change_note %}<div class="status">{{ change_note }}</div>{% endif %}
+    <ul class="list" style="margin:12px 0">
+      {% for name, title in docs %}<li><a class="grow" href="{% url name %}" target="_blank">{{ title }}</a></li>{% endfor %}
+    </ul>
+    <p class="muted small">Version {{ terms_version }}</p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <label class="checkrow dark terms-row"><input type="checkbox" name="accept_terms" required><span>I am 18 or older and I agree to the Terms of Service, the Privacy Policy and the Food-Sharing Safety Notice.</span></label>
+      {% if error %}<ul class="errorlist"><li>{{ error }}</li></ul>{% endif %}
+      <button class="btn btn-primary btn-block" type="submit">Accept and carry on</button>
+    </form>
+    <form method="post" action="{% url 'logout' %}" style="margin-top:8px">{% csrf_token %}<button class="btn btn-text btn-block" type="submit">Sign out instead</button></form>
+  </div>
+{% endblock %}

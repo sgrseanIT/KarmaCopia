@@ -13,6 +13,7 @@ urlpatterns = [
     path("terms/", views.legal, {"doc": "terms"}, name="terms"),
     path("privacy/", views.legal, {"doc": "privacy"}, name="privacy"),
     path("safety/", views.legal, {"doc": "safety"}, name="safety"),
+    path("terms/accept/", views.terms_accept, name="terms_accept"),
     path("setup/", views.setup, name="setup"),
     path("board/", views.board, name="board"),
     path("shares/new/", views.share_create, name="share_create"),
