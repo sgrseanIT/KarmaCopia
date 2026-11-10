@@ -6,13 +6,27 @@
 {% block content %}
   <div class="auth-card">
     <div class="wordmark on-light">Karmacopia</div>
+    {% if closed %}
+      <h2>{% if invite_problem %}That invite can't be used{% else %}Invite only, for now{% endif %}</h2>
+      <div class="status warn">{{ invite_problem|default:invite_only_message }}</div>
+      {% if invite_problem %}<p class="small">{{ invite_only_message }}</p>{% endif %}
+      {% if contact_email %}<p class="small">No invite? Write to the founder at <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>{% endif %}
+    {% else %}
     <h2>Create your account</h2>
+    {% if invite_problem %}
+      <div class="status warn">{{ invite_problem }} You can still sign up without it.</div>
+    {% endif %}
     {% if inviter %}
       <div class="invite-note"><img class="avatar small" src="{{ inviter.profile.avatar_url }}" alt=""><span><strong>{{ inviter.profile.display_name }}</strong> invited you. You'll be friends as soon as you're set up.</span></div>
+    {% elif invite and invite.is_join %}
+      <div class="invite-note"><span>You're joining the household of <strong>{{ invite.household.member_names }}</strong>. You'll be counted as one home.</span></div>
+    {% elif invite and invite.label %}
+      <div class="invite-note"><span>You're invited: <strong>{{ invite.label }}</strong></span></div>
     {% endif %}
     <form method="post" novalidate>
       {% csrf_token %}
       {{ form.ref }}
+      {{ form.invite }}
       {{ form.non_field_errors }}
       {% for field in form.visible_fields %}
         {% if field.name != "accept_terms" %}
@@ -28,6 +42,7 @@
       {{ form.accept_terms.errors }}
       <button class="btn btn-primary btn-block" type="submit">Sign up</button>
     </form>
+    {% endif %}
     <p class="muted center">Already a Karmacopian? <a href="{% url 'login' %}">Log in</a></p>
   </div>
 {% endblock %}

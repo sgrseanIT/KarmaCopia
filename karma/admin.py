@@ -10,6 +10,7 @@ from .models import (
     FriendRequest,
     Friendship,
     Household,
+    Invite,
     KarmaEvent,
     Message,
     Product,
@@ -35,7 +36,9 @@ class ProfileAdmin(admin.ModelAdmin):
 
 @admin.register(Household)
 class HouseholdAdmin(admin.ModelAdmin):
-    list_display = ("__str__", "member_count", "created_at")
+    list_display = ("__str__", "member_count", "invite", "created_at")
+    list_filter = ("invite",)
+    list_select_related = ("invite",)
     search_fields = ("name", "members__user__username", "members__user__first_name")
     readonly_fields = ("member_names", "created_at")
 
@@ -46,6 +49,33 @@ class HouseholdAdmin(admin.ModelAdmin):
     @admin.display(description="Members")
     def member_names(self, obj):
         return ", ".join(f"{p.display_name} ({p.user.username})" for p in obj.members_in_order) or "-"
+
+
+@admin.register(Invite)
+class InviteAdmin(admin.ModelAdmin):
+    """Create one per group you hand a link to. Untick "is active" to switch a link off."""
+
+    list_display = ("__str__", "kind", "created_by", "uses", "expires_on", "is_active", "is_personal")
+    list_filter = ("is_active", "kind", "is_personal")
+    search_fields = ("label", "code", "created_by__username")
+    readonly_fields = ("use_count", "signup_link", "created_at")
+    fields = (
+        "label", "kind", "household", "max_uses", "use_count", "expires_on", "is_active",
+        "signup_link", "code", "created_by", "is_personal", "created_at",
+    )
+
+    @admin.display(description="Used")
+    def uses(self, obj):
+        return f"{obj.use_count} of {obj.max_uses}"
+
+    @admin.display(description="Link to send")
+    def signup_link(self, obj):
+        return obj.signup_path if obj.pk else "Shown once saved"
+
+    def save_model(self, request, obj, form, change):
+        if not obj.created_by_id:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(TermsAcceptance)

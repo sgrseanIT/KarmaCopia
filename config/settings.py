@@ -59,6 +59,12 @@ if PILOT_MODE and DEMO_LOGIN:
         'in without a password, so it must be off on a pilot instance. Unset DJANGO_DEMO_LOGIN.'
     )
 
+# The most members one Household can have, so a household link cannot become an open invite.
+HOUSEHOLD_MEMBER_CAP = int(env('KARMACOPIA_HOUSEHOLD_CAP', '6'))
+
+# How many sign-ups a member's personal invite link is good for.
+PERSONAL_INVITE_USES = int(env('KARMACOPIA_PERSONAL_INVITE_USES', '5'))
+
 # One version for the Terms of Service, Privacy Policy and Food-Sharing Safety Notice as a
 # set. Raise it when the wording changes; each acceptance records the version agreed to.
 TERMS_VERSION = env('KARMACOPIA_TERMS_VERSION', '2026-11-draft')

@@ -3,6 +3,7 @@ Views call these; tests cover them."""
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -16,6 +17,8 @@ from .models import (
     FoodItem,
     FriendRequest,
     Friendship,
+    Household,
+    Invite,
     KarmaEvent,
     Message,
     Profile,
@@ -431,3 +434,72 @@ def file_report(reporter, share: Share, reason: str, details: str = "") -> Repor
     return Report.objects.create(
         reporter=reporter, reported_user=share.owner, share=share, reason=reason, details=details[:300]
     )
+
+
+# ---------------------------------------------------------------------------
+# Invites
+# ---------------------------------------------------------------------------
+
+
+class InviteError(ShareError):
+    """Raised when an Invite cannot be used."""
+
+
+INVITE_ONLY = "Karmacopia is invite-only during the pilot. You need an invite link from a neighbour to sign up."
+INVITE_UNKNOWN = "We don't recognise that invite link. Check that it was copied in full, or ask for a new one."
+
+
+def invite_problem(invite: Invite) -> str | None:
+    """Why this Invite cannot be used right now, in a sentence, or None when it can."""
+    if not invite.is_active:
+        return "This invite has been switched off. Please ask whoever sent it for a new one."
+    if invite.expires_on and invite.expires_on < timezone.localdate():
+        when = f"{invite.expires_on.day} {invite.expires_on:%B %Y}"
+        return f"This invite expired on {when}. Please ask whoever sent it for a new one."
+    if invite.is_join:
+        cap = settings.HOUSEHOLD_MEMBER_CAP
+        if invite.household_id is None:
+            return INVITE_UNKNOWN
+        if invite.household.members.count() >= cap:
+            return f"That household already has {cap} members, which is the most one household can have."
+    elif invite.use_count >= invite.max_uses:
+        return "This invite has already been used as many times as it allows. Please ask whoever sent it for a new one."
+    return None
+
+
+def lookup_invite(code: str | None) -> tuple[Invite | None, str | None]:
+    """(usable Invite, None), or (None, why not). No code at all gives (None, None)."""
+    code = (code or "").strip()
+    if not code:
+        return None, None
+    invite = Invite.objects.filter(code=code).select_related("created_by__profile", "household").first()
+    if invite is None:
+        return None, INVITE_UNKNOWN
+    problem = invite_problem(invite)
+    return (None, problem) if problem else (invite, None)
+
+
+@transaction.atomic
+def use_invite(invite: Invite, user) -> Invite:
+    """Count one use and apply what the Invite does. Call inside the sign-up transaction.
+
+    The row is locked and checked again here, so the count can never pass the maximum
+    however many people follow the link at once.
+    """
+    invite = Invite.objects.select_for_update().get(pk=invite.pk)
+    problem = invite_problem(invite)
+    if problem:
+        raise InviteError(problem)
+    profile = user.profile
+    if invite.is_join:
+        # The Household made for them at sign-up empties and is removed by Profile.save.
+        profile.household = invite.household
+        profile.save()
+    else:
+        Household.objects.filter(pk=profile.household_id).update(invite=invite)
+        if invite.is_personal and invite.created_by_id and invite.created_by_id != user.pk:
+            profile.invited_by = invite.created_by
+            profile.save(update_fields=["invited_by"])
+    invite.use_count += 1
+    invite.save(update_fields=["use_count"])
+    return invite

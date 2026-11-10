@@ -1270,3 +1270,163 @@ def test_htmx_requests_do_not_loop_when_terms_are_outstanding(client):
     # A tap that loads a panel sends the whole page to the acceptance screen instead.
     resp = client.get(reverse("share_create"), HTTP_HX_REQUEST="true")
     assert resp.status_code == 204 and resp["HX-Redirect"] == reverse("terms_accept")
+
+
+# ---------------------------------------------------------------------------
+# Invites
+# ---------------------------------------------------------------------------
+
+
+def make_invite(**kwargs):
+    from karma.models import Invite
+
+    kwargs.setdefault("label", "Red Hawk pickup line")
+    kwargs.setdefault("max_uses", 30)
+    return Invite.objects.create(**kwargs)
+
+
+def signup_with(client, invite=None, **overrides):
+    data = dict(SIGNUP, **overrides)
+    if invite is not None:
+        data["invite"] = invite if isinstance(invite, str) else invite.code
+    return client.post(reverse("signup"), data)
+
+
+@pytest.mark.django_db
+def test_pilot_signup_needs_an_invite_even_when_the_form_is_bypassed(client, pilot):
+    pilot.CONTACT_EMAIL = "founder@example.com"
+    page = client.get(reverse("signup")).content.decode()
+    assert "invite-only" in page and "mailto:founder@example.com" in page
+    assert 'name="username"' not in page  # no form to fill in
+
+    assert signup_with(client).status_code == 200  # a direct POST with no Invite
+    assert signup_with(client, invite="not-a-real-code").status_code == 200
+    assert not User.objects.exists()
+    assert "recognise" in client.get(reverse("signup") + "?invite=nope").content.decode()
+    # An old referral link is not an Invite.
+    make_user("inviter")
+    client.post(reverse("signup"), dict(SIGNUP, ref="inviter"))
+    assert not User.objects.filter(username="tom").exists()
+
+
+@pytest.mark.django_db
+def test_pilot_signup_with_an_invite_records_it_on_the_household(client, pilot):
+    invite = make_invite()
+    page = client.get(invite.signup_path).content.decode()
+    assert "Red Hawk pickup line" in page and 'name="username"' in page
+
+    resp = signup_with(client, invite)
+    assert resp.status_code == 302 and resp["Location"] == reverse("setup")
+    tom = User.objects.get(username="tom")
+    invite.refresh_from_db()
+    assert tom.profile.household.invite == invite and invite.use_count == 1
+    assert tom.profile.invited_by is None  # a founder Invite makes nobody the inviter
+
+
+@pytest.mark.django_db
+def test_each_unusable_invite_explains_itself(client, pilot):
+    yesterday = timezone.localdate() - timedelta(days=1)
+    cases = {
+        "switched off": make_invite(is_active=False),
+        "expired": make_invite(expires_on=yesterday),
+        "used as many times": make_invite(max_uses=2, use_count=2),
+    }
+    messages = set()
+    for phrase, invite in cases.items():
+        page = client.get(invite.signup_path).content.decode()
+        assert phrase in page and 'name="username"' not in page, phrase
+        resp = signup_with(client, invite)
+        assert phrase in resp.content.decode() and not User.objects.exists()
+        messages.add(services.invite_problem(invite))
+    assert len(messages) == 3
+    # An Invite that expires today still works today.
+    assert services.invite_problem(make_invite(expires_on=timezone.localdate())) is None
+
+
+@pytest.mark.django_db
+def test_invite_use_count_never_passes_the_maximum():
+    invite = make_invite(max_uses=2)
+    a, b, c = make_user("a"), make_user("b"), make_user("c")
+    services.use_invite(invite, a)
+    services.use_invite(invite, b)  # called with the stale object on purpose
+    with pytest.raises(services.InviteError, match="used as many times"):
+        services.use_invite(invite, c)
+    invite.refresh_from_db()
+    assert invite.use_count == 2
+    assert c.profile.household.invite is None
+
+
+@pytest.mark.django_db
+def test_signup_that_loses_the_last_use_creates_no_account(client, pilot, monkeypatch):
+    invite = make_invite(max_uses=1)
+    real_lookup = services.lookup_invite
+
+    calls = []
+
+    def lookup_then_someone_else_uses_it(code):
+        result = real_lookup(code)
+        calls.append(code)
+        if len(calls) == 2:  # the page and the form have both seen it as usable
+            type(invite).objects.filter(pk=invite.pk).update(use_count=1)
+        return result
+
+    monkeypatch.setattr(services, "lookup_invite", lookup_then_someone_else_uses_it)
+    resp = signup_with(client, invite)
+    assert resp.status_code == 200 and "used as many times" in resp.content.decode()
+    assert not User.objects.exists()
+    from karma.models import Household, TermsAcceptance
+
+    assert not Household.objects.exists() and not TermsAcceptance.objects.exists()
+
+
+@pytest.mark.django_db
+def test_open_signup_and_referral_links_still_work_outside_pilot_mode(client):
+    inviter = make_user("inviter")
+    page = client.get(reverse("signup") + "?ref=inviter").content.decode()
+    assert "invited you" in page
+    resp = client.post(reverse("signup"), dict(SIGNUP, ref="inviter"))
+    assert resp.status_code == 302
+    assert User.objects.get(username="tom").profile.invited_by == inviter
+    client.post(reverse("logout"))
+
+    # An Invite is optional here, and a dead one does not block sign-up.
+    dead = make_invite(is_active=False)
+    page = client.get(dead.signup_path).content.decode()
+    assert "switched off" in page and 'name="username"' in page
+    resp = signup_with(client, dead, username="ann", email="ann@example.com")
+    assert resp.status_code == 302
+    dead.refresh_from_db()
+    assert dead.use_count == 0 and User.objects.get(username="ann").profile.household.invite is None
+    client.post(reverse("logout"))
+
+    live = make_invite()
+    signup_with(client, live, username="bea", email="bea@example.com")
+    assert User.objects.get(username="bea").profile.household.invite == live
+
+
+@pytest.mark.django_db
+def test_founder_manages_invites_in_the_admin(client):
+    from karma.models import Invite
+
+    boss = User.objects.create_superuser("boss", password="pw")
+    client.force_login(boss)
+    resp = client.post("/admin/karma/invite/add/", {
+        "label": "Pickup line", "kind": "new_household", "max_uses": 30, "is_active": "on",
+        "code": "pickup-2026",
+    })
+    assert resp.status_code == 302
+    invite = Invite.objects.get()
+    assert invite.created_by == boss and invite.code == "pickup-2026" and invite.use_count == 0
+
+    services.use_invite(invite, make_user("tom"))
+    listing = client.get("/admin/karma/invite/").content.decode()
+    assert "1 of 30" in listing
+    assert "/signup/?invite=pickup-2026" in client.get(f"/admin/karma/invite/{invite.pk}/change/").content.decode()
+    # The Household list shows the Invite each home came through.
+    assert "Pickup line" in client.get("/admin/karma/household/").content.decode()
+
+    client.post(f"/admin/karma/invite/{invite.pk}/change/", {
+        "label": "Pickup line", "kind": "new_household", "max_uses": 30, "code": "pickup-2026",
+    })
+    invite.refresh_from_db()
+    assert not invite.is_active and invite.use_count == 1

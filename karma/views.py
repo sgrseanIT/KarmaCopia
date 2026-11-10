@@ -184,18 +184,38 @@ def demo_login(request, username):
 def signup(request):
     if request.user.is_authenticated:
         return redirect("board")
-    form = SignupForm(request.POST or None, initial={"ref": request.GET.get("ref", "")})
+    code = (request.POST.get("invite") or request.GET.get("invite") or "").strip()
+    invite, invite_problem = services.lookup_invite(code)
+    form = SignupForm(request.POST or None, initial={"ref": request.GET.get("ref", ""), "invite": code})
     if request.method == "POST" and form.is_valid():
-        user = form.save()
-        login(request, user)
-        return redirect("setup")
+        try:
+            user = form.save()
+        except services.InviteError as exc:
+            # Someone took the last use while this visitor was filling in the form.
+            invite, invite_problem = None, str(exc)
+            form.add_error(None, invite_problem)
+        else:
+            login(request, user)
+            return redirect("setup")
     inviter = None
     ref = request.GET.get("ref")
-    if ref:
+    if invite and invite.is_personal and invite.created_by_id:
+        inviter = invite.created_by
+    elif ref and not settings.PILOT_MODE:
         from django.contrib.auth import get_user_model
 
         inviter = get_user_model().objects.filter(username__iexact=ref).select_related("profile").first()
-    return render(request, "karma/signup.html", {"form": form, "inviter": inviter})
+    ctx = {
+        "form": form,
+        "inviter": inviter,
+        "invite": invite,
+        "invite_problem": invite_problem,
+        # In pilot mode there is no form at all without a usable Invite.
+        "closed": settings.PILOT_MODE and invite is None,
+        "invite_only_message": services.INVITE_ONLY,
+        "contact_email": settings.CONTACT_EMAIL,
+    }
+    return render(request, "karma/signup.html", ctx)
 
 
 LEGAL_DOCS = {

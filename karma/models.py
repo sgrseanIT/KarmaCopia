@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import secrets
 from datetime import date
 
 from django.conf import settings
@@ -22,6 +23,10 @@ class Household(models.Model):
     """One home. Pilot figures count Households, not logins; Karma stays per person."""
 
     name = models.CharField(max_length=80, blank=True)
+    invite = models.ForeignKey(
+        "Invite", null=True, blank=True, on_delete=models.SET_NULL, related_name="households",
+        help_text="The Invite this Household came through.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -32,6 +37,13 @@ class Household(models.Model):
             return self.name
         names = [p.display_name for p in self.members_in_order]
         return f"Household of {', '.join(names)}" if names else f"Household {self.pk}"
+
+    @property
+    def member_names(self) -> str:
+        """'Sean', 'Sean and Diana', 'Sean, Diana and Tom'."""
+        from django.utils.text import get_text_list
+
+        return get_text_list([p.display_name for p in self.members_in_order], "and")
 
     @property
     def members_in_order(self):
@@ -112,6 +124,64 @@ def ensure_profile(sender, instance, created, **kwargs):
 @receiver(post_delete, sender=Profile)
 def remove_emptied_household(sender, instance, **kwargs):
     Household.remove_if_empty(instance.household_id)
+
+
+def new_invite_code() -> str:
+    return secrets.token_urlsafe(9)
+
+
+class Invite(models.Model):
+    """A way in. In pilot mode nobody signs up without a valid one."""
+
+    class Kind(models.TextChoices):
+        NEW_HOUSEHOLD = "new_household", "Starts a new household"
+        JOIN_HOUSEHOLD = "join_household", "Joins an existing household"
+
+    code = models.CharField(max_length=32, unique=True, default=new_invite_code)
+    label = models.CharField(
+        max_length=80, blank=True, help_text="Shown on the sign-up page, e.g. Red Hawk pickup line"
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.NEW_HOUSEHOLD)
+    created_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="invites_created"
+    )
+    household = models.ForeignKey(
+        Household, null=True, blank=True, on_delete=models.CASCADE, related_name="join_invites",
+        help_text="For a join-household Invite: the Household the new member joins.",
+    )
+    is_personal = models.BooleanField(
+        default=False, help_text="A member's own invite link; whoever uses it is invited by them."
+    )
+    max_uses = models.PositiveIntegerField(default=1)
+    use_count = models.PositiveIntegerField(default=0)
+    expires_on = models.DateField(null=True, blank=True, help_text="Last day it works. Blank: no expiry.")
+    is_active = models.BooleanField(default=True, help_text="Untick to switch a leaked link off.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(use_count__lte=models.F("max_uses")), name="invite_uses_within_max"
+            ),
+        ]
+
+    def __str__(self):
+        return self.label or (f"{self.created_by}'s invite" if self.created_by_id else f"Invite {self.code}")
+
+    @property
+    def signup_path(self) -> str:
+        from django.urls import reverse
+
+        return f"{reverse('signup')}?invite={self.code}"
+
+    @property
+    def is_join(self) -> bool:
+        return self.kind == self.Kind.JOIN_HOUSEHOLD
+
+    @property
+    def uses_left(self) -> int:
+        return max(self.max_uses - self.use_count, 0)
 
 
 class TermsAcceptance(models.Model):

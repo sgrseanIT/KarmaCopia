@@ -1,4 +1,6 @@
 from django import forms
+from django.conf import settings
+from django.db import transaction
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 
@@ -24,6 +26,7 @@ class SignupForm(UserCreationForm):
     email = forms.EmailField()
     zip_code = forms.CharField(label="Zip code", max_length=10, help_text="Used to find nearby shares.")
     ref = forms.CharField(required=False, widget=forms.HiddenInput)
+    invite = forms.CharField(required=False, widget=forms.HiddenInput)
     accept_terms = forms.BooleanField(
         required=True,
         error_messages={
@@ -45,17 +48,34 @@ class SignupForm(UserCreationForm):
             reverse("terms"), reverse("privacy"), reverse("safety"),
         )
 
+    def clean(self):
+        """In pilot mode a valid Invite is required. Checked here so a direct POST is refused too."""
+        from . import services
+
+        cleaned = super().clean()
+        self.invite_obj, problem = services.lookup_invite(cleaned.get("invite"))
+        if settings.PILOT_MODE and self.invite_obj is None:
+            raise forms.ValidationError(problem or services.INVITE_ONLY)
+        return cleaned
+
+    @transaction.atomic
     def save(self, commit=True):
+        """Create the account. Raises services.InviteError, creating nothing, if the Invite
+        was used up between the page loading and the form arriving."""
+        from . import services
+
         user = super().save(commit=commit)
         if commit:
             profile = user.profile
             profile.zip_code = self.cleaned_data["zip_code"]
             ref = (self.cleaned_data.get("ref") or "").strip()
-            if ref:
+            if ref and not settings.PILOT_MODE:
                 inviter = User.objects.filter(username__iexact=ref).exclude(pk=user.pk).first()
                 if inviter:
                     profile.invited_by = inviter
             profile.save(update_fields=["zip_code", "invited_by"])
+            if self.invite_obj:
+                services.use_invite(self.invite_obj, user)
             TermsAcceptance.record(user)
         return user
 
