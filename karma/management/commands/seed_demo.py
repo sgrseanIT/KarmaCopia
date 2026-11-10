@@ -13,6 +13,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
+from karma import notify
 from karma.models import (
     Claim,
     Coupon,
@@ -126,6 +127,10 @@ class Command(BaseCommand):
                 "This is a pilot instance (KARMACOPIA_PILOT_MODE is on); the demo neighbourhood "
                 "does not belong here. Use seed_catalog for the food catalog."
             )
+        with notify.muted():
+            self.seed()
+
+    def seed(self):
         today = timezone.localdate()
 
         # The food catalog has its own command so an instance can have it without the demo.

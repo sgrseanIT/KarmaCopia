@@ -8,6 +8,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from . import notify
 from .models import (
     Claim,
     Coupon,
@@ -96,7 +97,9 @@ def claim_share(share: Share, user) -> Claim:
     existing = share.claim_by(user)
     if existing:
         raise ShareError("You already asked for this item.")
-    return Claim.objects.create(share=share, claimant=user)
+    claim = Claim.objects.create(share=share, claimant=user)
+    notify.claim_made(claim)
+    return claim
 
 
 def withdraw_claim(share: Share, user) -> None:
@@ -225,6 +228,7 @@ def offer_on_request(request: Request, user, confirmed_sealed: bool = False) -> 
     # "Add as you go": offering implies you have it, so it joins your Cupboard.
     if user.profile.add_as_you_go:
         CupboardItem.objects.get_or_create(owner=user, food_item=request.food_item)
+    notify.offer_made(offer)
     return offer
 
 

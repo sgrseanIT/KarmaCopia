@@ -14,7 +14,7 @@
     </section>
     <section class="card">
       <h3>Notifications</h3>
-      <p class="muted small">Email notifications switch on with the public launch. Your choices are saved now.</p>
+      <p class="muted small">{% if user.email %}Emails go to {{ user.email }}.{% else %}Your account has no email address, so nothing can be sent.{% endif %} The weekly digest is not sent yet.</p>
       <label class="checkrow dark">{{ form.notify_requests }}<span>{{ form.notify_requests.label }}</span></label>
       <label class="checkrow dark">{{ form.notify_messages }}<span>{{ form.notify_messages.label }}</span></label>
       <label class="checkrow dark">{{ form.notify_digest }}<span>{{ form.notify_digest.label }}</span></label>

@@ -52,7 +52,9 @@ SIGNUP = {
 def make_user(name, zip_code="94501", karma=0, setup_done=True, accepted_terms=True):
     from karma.models import TermsAcceptance
 
-    user = User.objects.create_user(username=name, password="pw", first_name=name.title())
+    user = User.objects.create_user(
+        username=name, password="pw", first_name=name.title(), email=f"{name}@example.com"
+    )
     if accepted_terms:
         TermsAcceptance.record(user)
     p = user.profile
@@ -1799,3 +1801,107 @@ def test_share_form_is_unchanged_outside_pilot_mode(client):
     assert resp.status_code == 302
     share = Share.objects.get()
     assert share.is_homemade and share.is_opened
+
+
+# ---------------------------------------------------------------------------
+# Email
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_owner_is_emailed_when_someone_asks_for_their_share(mailoutbox, settings):
+    settings.SITE_URL = "https://app.example.test"
+    giver, taker = make_user("giver"), make_user("taker")
+    share = make_share(giver, "Garlic")
+    services.claim_share(share, taker)
+    (email,) = mailoutbox
+    assert email.to == ["giver@example.com"]
+    assert "Taker" in email.subject and "garlic" in email.subject
+    assert f"https://app.example.test/shares/{share.pk}/" in email.body
+    assert "https://app.example.test/settings/" in email.body
+    assert email.content_subtype == "plain" and not getattr(email, "alternatives", [])
+
+
+@pytest.mark.django_db
+def test_requester_is_emailed_when_a_neighbour_offers(mailoutbox, settings):
+    settings.SITE_URL = "https://app.example.test"
+    asker, helper = make_user("asker"), make_user("helper")
+    req = services.create_request(asker, "Milk")
+    services.offer_on_request(req, helper)
+    (email,) = mailoutbox
+    assert email.to == ["asker@example.com"] and "Helper" in email.subject
+    assert f"https://app.example.test/requests/{req.pk}/" in email.body
+
+
+@pytest.mark.django_db
+def test_no_email_when_the_preference_is_off_or_there_is_no_address(mailoutbox):
+    quiet, no_address, taker = make_user("quiet"), make_user("noaddr"), make_user("taker")
+    quiet.profile.notify_requests = False
+    quiet.profile.save()
+    no_address.email = ""
+    no_address.save()
+    services.claim_share(make_share(quiet, "Garlic"), taker)
+    services.claim_share(make_share(no_address, "Eggs"), taker)
+    services.offer_on_request(services.create_request(quiet, "Milk"), taker)
+    assert mailoutbox == []
+    assert Claim.objects.count() == 2 and RequestOffer.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_a_mail_failure_does_not_break_the_claim_or_the_offer(monkeypatch, mailoutbox):
+    from django.core.mail import EmailMessage
+
+    def boom(self, *args, **kwargs):
+        raise OSError("mail server is down")
+
+    monkeypatch.setattr(EmailMessage, "send", boom)
+    giver, taker = make_user("giver"), make_user("taker")
+    claim = services.claim_share(make_share(giver), taker)
+    offer = services.offer_on_request(services.create_request(giver, "Milk"), taker)
+    assert claim.pk and offer.pk and mailoutbox == []
+
+
+def test_send_test_email_command(mailoutbox, settings):
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    settings.SITE_URL = "https://app.example.test"
+    out = StringIO()
+    call_command("send_test_email", "founder@example.com", stdout=out)
+    (email,) = mailoutbox
+    assert email.to == ["founder@example.com"] and "app.example.test" in email.body
+    assert "founder@example.com" in out.getvalue()
+
+
+def test_email_settings_come_from_the_environment(monkeypatch):
+    import importlib
+
+    import config.settings as module
+
+    try:
+        assert module.MAILERS["default"]["BACKEND"].endswith("console.EmailBackend")  # nothing configured
+        monkeypatch.setenv("KARMACOPIA_EMAIL_HOST", "smtp.example.com")
+        monkeypatch.setenv("KARMACOPIA_EMAIL_USER", "apikey")
+        monkeypatch.setenv("KARMACOPIA_EMAIL_PASSWORD", "s3cret")
+        monkeypatch.setenv("KARMACOPIA_EMAIL_FROM", "Karmacopia <hi@example.com>")
+        importlib.reload(module)
+        mailer = module.MAILERS["default"]
+        assert mailer["BACKEND"].endswith("smtp.EmailBackend")
+        assert mailer["OPTIONS"]["host"] == "smtp.example.com" and mailer["OPTIONS"]["use_tls"] is True
+        assert mailer["OPTIONS"]["username"] == "apikey" and mailer["OPTIONS"]["password"] == "s3cret"
+        assert module.DEFAULT_FROM_EMAIL == "Karmacopia <hi@example.com>"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(module)
+
+
+@pytest.mark.django_db
+def test_demo_seed_sends_no_email(settings, tmp_path, mailoutbox):
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    settings.MEDIA_ROOT = tmp_path
+    call_command("seed_demo", stdout=StringIO())
+    assert Claim.objects.exists() and mailoutbox == []

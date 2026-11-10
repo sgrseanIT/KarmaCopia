@@ -232,8 +232,39 @@ LOGOUT_REDIRECT_URL = 'home'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+# With no KARMACOPIA_EMAIL_HOST, email is printed to the console (development). Set the
+# host and the provider's credentials in the environment to send for real; see
+# deploy/karmacopia.env.example. Nothing secret belongs in this file.
+DEFAULT_FROM_EMAIL = env('KARMACOPIA_EMAIL_FROM', 'Karmacopia <hello@karmacopia.app>')
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+
+# The instance's own address, used for links in emails. No trailing slash.
+SITE_URL = env('KARMACOPIA_SITE_URL', 'http://localhost:8000').rstrip('/')
+
+_email_host = env('KARMACOPIA_EMAIL_HOST')
+if _email_host:
+    # starttls (port 587), ssl (port 465) or none (port 25)
+    _email_security = env('KARMACOPIA_EMAIL_SECURITY', 'starttls').strip().lower()
+    if _email_security not in ('starttls', 'ssl', 'none'):
+        raise ValueError('KARMACOPIA_EMAIL_SECURITY must be starttls, ssl or none')
+    _email_port = env('KARMACOPIA_EMAIL_PORT')
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+            'OPTIONS': {
+                'host': _email_host,
+                'port': int(_email_port) if _email_port else None,
+                'username': env('KARMACOPIA_EMAIL_USER', ''),
+                'password': env('KARMACOPIA_EMAIL_PASSWORD', ''),
+                'use_tls': _email_security == 'starttls',
+                'use_ssl': _email_security == 'ssl',
+                'timeout': 10,
+            },
+        },
+    }
+else:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        },
+    }
