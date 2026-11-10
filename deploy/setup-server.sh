@@ -73,6 +73,7 @@ WorkingDirectory=$APP_DIR
 EnvironmentFile=$ENV_FILE
 ExecStart=$APP_DIR/.venv/bin/gunicorn config.wsgi:application \\
     --bind $BIND_ADDR:$PORT \\
+    --control-socket $INSTANCE_HOME/gunicorn.ctl \\
     --workers 2 \\
     --access-logfile - \\
     --error-logfile -
