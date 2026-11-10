@@ -23,6 +23,20 @@
   </form>
 
   <section class="card" style="margin-top:16px">
+    <h3>Your household</h3>
+    <p class="muted small">People who share your kitchen count as one home. Karma stays your own.</p>
+    <ul class="list">
+      {% for member in household_members %}
+        <li>
+          <img class="avatar small" src="{{ member.avatar_url }}" alt="">
+          <div class="grow"><strong>{{ member.display_name }}</strong>{% if member.user_id == user.pk %} <span class="muted small">(you)</span>{% endif %}</div>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if household_members|length == 1 %}<p class="muted small">Just you so far.</p>{% endif %}
+  </section>
+
+  <section class="card" style="margin-top:16px">
     <h3>Account</h3>
     <p class="small">Name, photo and zip code are on your <a href="{% url 'me' %}">Me</a> page.</p>
     <p class="small">Signed in as <strong>{{ user.username }}</strong>{% if user.email %} &middot; {{ user.email }}{% endif %}</p>

@@ -5,7 +5,7 @@ from datetime import date
 from django.conf import settings
 from django.db import models
 from django.db.models import Sum
-from django.db.models.signals import post_save
+from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from django.templatetags.static import static
 from django.utils import timezone
@@ -18,8 +18,34 @@ User = settings.AUTH_USER_MODEL
 # ---------------------------------------------------------------------------
 
 
+class Household(models.Model):
+    """One home. Pilot figures count Households, not logins; Karma stays per person."""
+
+    name = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+
+    def __str__(self):
+        if self.name:
+            return self.name
+        names = [p.display_name for p in self.members_in_order]
+        return f"Household of {', '.join(names)}" if names else f"Household {self.pk}"
+
+    @property
+    def members_in_order(self):
+        return self.members.select_related("user").order_by("user_id")
+
+    @classmethod
+    def remove_if_empty(cls, pk):
+        if pk:
+            cls.objects.filter(pk=pk, members__isnull=True).delete()
+
+
 class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
+    household = models.ForeignKey(Household, on_delete=models.PROTECT, related_name="members")
     avatar = models.ImageField(upload_to="avatars/", blank=True)
     zip_code = models.CharField(max_length=10, blank=True)
     share_radius_mi = models.PositiveSmallIntegerField(default=5)
@@ -40,6 +66,20 @@ class Profile(models.Model):
 
     def __str__(self):
         return f"Profile<{self.user}>"
+
+    @classmethod
+    def from_db(cls, db, field_names, values, **kwargs):
+        profile = super().from_db(db, field_names, values, **kwargs)
+        profile._loaded_household_id = profile.__dict__.get("household_id")
+        return profile
+
+    def save(self, *args, **kwargs):
+        """Moving to another Household removes the old one if nobody is left in it."""
+        previous = getattr(self, "_loaded_household_id", None)
+        super().save(*args, **kwargs)
+        if previous != self.household_id:
+            Household.remove_if_empty(previous)
+        self._loaded_household_id = self.household_id
 
     @property
     def invite_code(self) -> str:
@@ -64,8 +104,14 @@ class Profile(models.Model):
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
 def ensure_profile(sender, instance, created, **kwargs):
-    if created:
-        Profile.objects.get_or_create(user=instance)
+    if created and not Profile.objects.filter(user=instance).exists():
+        # Every sign-up starts a Household; a household link moves the member later.
+        Profile.objects.create(user=instance, household=Household.objects.create())
+
+
+@receiver(post_delete, sender=Profile)
+def remove_emptied_household(sender, instance, **kwargs):
+    Household.remove_if_empty(instance.household_id)
 
 
 class Friendship(models.Model):

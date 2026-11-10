@@ -9,6 +9,7 @@ from .models import (
     FoodItem,
     FriendRequest,
     Friendship,
+    Household,
     KarmaEvent,
     Message,
     Product,
@@ -25,7 +26,25 @@ from .models import (
 
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
-    list_display = ("user", "zip_code", "share_radius_mi", "add_as_you_go", "setup_done")
+    # Change "household" here to move a member into another Household.
+    list_display = ("user", "household", "zip_code", "share_radius_mi", "add_as_you_go", "setup_done")
+    list_select_related = ("user", "household")
+    search_fields = ("user__username", "user__first_name", "user__email")
+
+
+@admin.register(Household)
+class HouseholdAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "member_count", "created_at")
+    search_fields = ("name", "members__user__username", "members__user__first_name")
+    readonly_fields = ("member_names", "created_at")
+
+    @admin.display(description="Members")
+    def member_count(self, obj):
+        return obj.members.count()
+
+    @admin.display(description="Members")
+    def member_names(self, obj):
+        return ", ".join(f"{p.display_name} ({p.user.username})" for p in obj.members_in_order) or "-"
 
 
 @admin.register(Friendship)

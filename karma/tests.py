@@ -798,3 +798,106 @@ def test_login_is_rate_limited_and_cloudflare_ip_is_used(client):
     # A different client is unaffected.
     assert client.post(reverse("login"), bad, HTTP_CF_CONNECTING_IP="203.0.113.6").status_code == 200
     cache.clear()
+
+
+# ---------------------------------------------------------------------------
+# Households
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_signup_starts_a_household(client):
+    client.post(reverse("signup"), {
+        "first_name": "Tom", "email": "tom@example.com", "username": "tom", "zip_code": "80516",
+        "password1": "a-strong-passw0rd", "password2": "a-strong-passw0rd",
+    })
+    tom = User.objects.get(username="tom")
+    assert [p.user for p in tom.profile.household.members.all()] == [tom]
+
+
+@pytest.mark.django_db
+def test_each_new_karmacopian_gets_a_household_of_their_own():
+    a, b = make_user("a"), make_user("b")
+    assert a.profile.household_id and b.profile.household_id
+    assert a.profile.household_id != b.profile.household_id
+
+
+@pytest.mark.django_db
+def test_settings_lists_the_members_of_my_household(client):
+    from karma.models import Household
+
+    me, partner, stranger = make_user("me"), make_user("partner"), make_user("stranger")
+    old = partner.profile.household
+    partner.profile.household = me.profile.household
+    partner.profile.save()
+    # A household nobody belongs to any more does not linger.
+    assert not Household.objects.filter(pk=old.pk).exists()
+
+    client.force_login(me)
+    resp = client.get(reverse("settings"))
+    assert [p.user for p in resp.context["household_members"]] == [me, partner]
+    body = resp.content.decode()
+    assert "Partner" in body and "Stranger" not in body
+
+
+@pytest.mark.django_db
+def test_household_is_removed_with_its_last_member():
+    from karma.models import Household
+
+    solo = make_user("solo")
+    household_pk = solo.profile.household_id
+    solo.delete()
+    assert not Household.objects.filter(pk=household_pk).exists()
+
+
+@pytest.mark.django_db
+def test_karma_stays_personal_within_a_household():
+    me, partner = make_user("me", karma=40), make_user("partner", karma=5)
+    partner.profile.household = me.profile.household
+    partner.profile.save()
+    assert KarmaEvent.score_for(me) == 40 and KarmaEvent.score_for(partner) == 5
+
+
+@pytest.mark.django_db
+def test_founder_can_move_a_member_between_households_in_the_admin(client):
+    admin = User.objects.create_superuser("boss", password="pw")
+    me, partner = make_user("me"), make_user("partner")
+    client.force_login(admin)
+    assert client.get("/admin/karma/household/").status_code == 200
+    url = f"/admin/karma/profile/{partner.profile.pk}/change/"
+    form = client.get(url).context["adminform"].form
+    data = {k: v for k, v in form.initial.items() if v not in (None, False)}
+    data.update({"user": partner.pk, "household": me.profile.household_id, "avatar": ""})
+    resp = client.post(url, data)
+    assert resp.status_code == 302, resp.context["adminform"].form.errors
+    partner.profile.refresh_from_db()
+    assert partner.profile.household_id == me.profile.household_id
+
+
+@pytest.mark.django_db(transaction=True)
+def test_migration_gives_every_existing_user_one_household_and_keeps_karma():
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+
+    before = [("karma", "0003_sellers_foodbanks_friends")]
+    executor = MigrationExecutor(connection)
+    latest = executor.loader.graph.leaf_nodes("karma")
+    try:
+        executor.migrate(before)
+        old = executor.loader.project_state(before).apps
+        OldUser, OldProfile = old.get_model("auth", "User"), old.get_model("karma", "Profile")
+        OldKarma = old.get_model("karma", "KarmaEvent")
+        for name in ("ann", "bob"):
+            user = OldUser.objects.create(username=name)
+            OldProfile.objects.create(user=user)
+            OldKarma.objects.create(user=user, delta=30, reason="seed")
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(latest)
+        ann, bob = User.objects.get(username="ann"), User.objects.get(username="bob")
+        assert ann.profile.household_id and bob.profile.household_id
+        assert ann.profile.household_id != bob.profile.household_id
+        assert KarmaEvent.score_for(ann) == 30 and KarmaEvent.score_for(bob) == 30
+    finally:
+        User.objects.filter(username__in=["ann", "bob"]).delete()
+        MigrationExecutor(connection).migrate(latest)

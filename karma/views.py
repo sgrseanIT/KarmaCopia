@@ -834,4 +834,5 @@ def settings_page(request):
         form.save()
         messages.success(request, "Settings saved.")
         return redirect("settings")
-    return render(request, "karma/settings.html", {"form": form, "profile": profile})
+    ctx = {"form": form, "profile": profile, "household_members": list(profile.household.members_in_order)}
+    return render(request, "karma/settings.html", ctx)
