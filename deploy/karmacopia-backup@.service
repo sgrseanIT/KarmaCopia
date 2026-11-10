@@ -7,4 +7,4 @@ Wants=network-online.target
 Type=oneshot
 User=karmacopia
 Group=karmacopia
-ExecStart=/opt/karmacopia/app/deploy/backup.sh %i
+ExecStart=/bin/bash /opt/karmacopia/app/deploy/backup.sh %i
