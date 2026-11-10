@@ -417,3 +417,5 @@ body.splash main { padding: 0; }
 .coupon-spent .coupon { background: #bdbdbd; border-color: #757575; }
 .coupon-state { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .pill-used { background: var(--kc-ok); color: #fff; }
+
+.food-rule { margin: 0 0 12px; font-weight: 400; font-size: 14px; }

@@ -1716,3 +1716,86 @@ def test_household_members_can_each_redeem_when_the_flag_is_off():
     services.redeem_coupon(theirs, "basil42")
     with pytest.raises(services.CouponError, match="already used"):
         services.redeem_coupon(theirs, "basil42")  # still once each
+
+
+# ---------------------------------------------------------------------------
+# Pilot food rule
+# ---------------------------------------------------------------------------
+
+SHARE = {"food_name": "Rice", "quantity": "1 bag", "visibility": "neighbourhood"}
+
+
+@pytest.mark.django_db
+def test_pilot_share_form_states_the_rule_and_drops_homemade_and_opened(client, pilot):
+    client.force_login(make_user("me"))
+    page = client.get(reverse("share_create")).content.decode()
+    assert "sealed packaged goods and whole, uncut produce" in page
+    assert 'name="is_homemade"' not in page and 'name="is_opened"' not in page
+    assert 'name="confirm_sealed"' in page
+
+
+@pytest.mark.django_db
+def test_pilot_share_needs_the_sealed_or_whole_confirmation(client, pilot):
+    client.force_login(make_user("me"))
+    resp = client.post(reverse("share_create"), SHARE)
+    assert resp.status_code == 200 and "confirm the food is sealed or whole" in resp.content.decode()
+    assert not Share.objects.exists()
+
+    resp = client.post(reverse("share_create"), dict(SHARE, confirm_sealed="on"))
+    assert resp.status_code == 302
+    share = Share.objects.get()
+    assert not share.is_homemade and not share.is_opened
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("field", ["is_homemade", "is_opened"])
+def test_pilot_refuses_a_post_marking_food_homemade_or_opened(client, pilot, field):
+    client.force_login(make_user("me"))
+    resp = client.post(reverse("share_create"), dict(SHARE, confirm_sealed="on", **{field: "on"}))
+    assert resp.status_code == 200 and "Homemade or opened food" in resp.content.decode()
+    assert not Share.objects.exists()
+
+
+@pytest.mark.django_db
+def test_pilot_refuses_prepared_food(client, pilot):
+    FoodItem.objects.create(name="Pickles", category=FoodItem.Category.PREPARED)
+    client.force_login(make_user("me"))
+    resp = client.post(reverse("share_create"), dict(SHARE, food_name="pickles", confirm_sealed="on"))
+    assert resp.status_code == 200 and "prepared food" in resp.content.decode()
+    assert not Share.objects.exists()
+
+
+@pytest.mark.django_db
+def test_pilot_rule_applies_to_offers_on_requests(client, pilot):
+    asker, helper = make_user("asker"), make_user("helper")
+    req = services.create_request(asker, "Milk")
+    client.force_login(helper)
+    page = client.get(reverse("request_detail", args=[req.pk])).content.decode()
+    assert "sealed packaged goods" in page and 'name="confirm_sealed"' in page
+
+    resp = client.post(reverse("request_action", args=[req.pk, "offer"]), follow=True)
+    assert "confirm the food is sealed or whole" in resp.content.decode()
+    assert not req.offers.exists()
+
+    client.post(reverse("request_action", args=[req.pk, "offer"]), {"confirm_sealed": "on"})
+    offer = req.offers.get()
+    share = services.accept_offer(offer, asker)
+    assert not share.is_homemade and not share.is_opened
+
+    # A request for prepared food cannot be filled during the pilot.
+    FoodItem.objects.create(name="Pickles", category=FoodItem.Category.PREPARED)
+    pickles = services.create_request(asker, "Pickles")
+    with pytest.raises(services.ShareError, match="prepared food"):
+        services.offer_on_request(pickles, helper, confirmed_sealed=True)
+
+
+@pytest.mark.django_db
+def test_share_form_is_unchanged_outside_pilot_mode(client):
+    client.force_login(make_user("me"))
+    page = client.get(reverse("share_create")).content.decode()
+    assert 'name="is_homemade"' in page and 'name="is_opened"' in page
+    assert 'name="confirm_sealed"' not in page and "During the pilot" not in page
+    resp = client.post(reverse("share_create"), dict(SHARE, is_homemade="on", is_opened="on"))
+    assert resp.status_code == 302
+    share = Share.objects.get()
+    assert share.is_homemade and share.is_opened

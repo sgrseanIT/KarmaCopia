@@ -54,6 +54,34 @@ def same_household(user, other_user_id: int) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# The pilot food rule
+# ---------------------------------------------------------------------------
+
+PILOT_FOOD_RULE = (
+    "During the pilot, share only sealed packaged goods and whole, uncut produce. No home-cooked food."
+)
+PILOT_CONFIRM_LABEL = "This is sealed in its original packaging, or it is whole, uncut produce."
+
+
+def check_pilot_food_rule(food_item: FoodItem | None, *, homemade=False, opened=False, confirmed=False) -> None:
+    """In pilot mode, refuse food that breaks the rule. Outside pilot mode this does nothing."""
+    if not settings.PILOT_MODE:
+        return
+    if homemade or opened:
+        raise ShareError(
+            "Homemade or opened food can't be shared during the pilot: "
+            "only sealed packaged goods and whole, uncut produce."
+        )
+    if food_item is not None and food_item.category == FoodItem.Category.PREPARED:
+        raise ShareError(
+            f"{food_item.name} counts as prepared food, which can't be shared during the pilot: "
+            "only sealed packaged goods and whole, uncut produce."
+        )
+    if not confirmed:
+        raise ShareError("Please confirm the food is sealed or whole before sharing it.")
+
+
+# ---------------------------------------------------------------------------
 # Shares and claims
 # ---------------------------------------------------------------------------
 
@@ -181,7 +209,9 @@ def create_request(user, food_name: str, quantity: str = "", note: str = "", vis
     )
 
 
-def offer_on_request(request: Request, user) -> RequestOffer:
+def offer_on_request(request: Request, user, confirmed_sealed: bool = False) -> RequestOffer:
+    """Offer to fill a Request. An accepted offer becomes a Share, so in pilot mode the
+    offerer confirms the food rule here, as they would in the share form."""
     if request.requester_id == user.pk:
         raise ShareError("That's your own request.")
     if same_household(user, request.requester_id):
@@ -190,6 +220,7 @@ def offer_on_request(request: Request, user) -> RequestOffer:
         raise ShareError("This request is no longer open.")
     if request.offer_by(user):
         raise ShareError("You already offered.")
+    check_pilot_food_rule(request.food_item, confirmed=confirmed_sealed)
     offer = RequestOffer.objects.create(request=request, offerer=user)
     # "Add as you go": offering implies you have it, so it joins your Cupboard.
     if user.profile.add_as_you_go:

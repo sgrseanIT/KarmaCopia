@@ -492,6 +492,8 @@ def request_detail(request, pk):
         "thread": Thread.objects.filter(share=matched).first() if matched else None,
         "alternatives": alternatives,
         "coupon": coupon,
+        "pilot_rule": services.PILOT_FOOD_RULE if settings.PILOT_MODE else "",
+        "pilot_confirm_label": services.PILOT_CONFIRM_LABEL,
         "next": request.GET.get("next") or reverse("inbox"),
     }
     return _render_modal_or_page(request, "karma/_request_detail.html", "karma/request_page.html", ctx)
@@ -504,7 +506,7 @@ def request_action(request, pk, action):
     user = request.user
     try:
         if action == "offer":
-            services.offer_on_request(req, user)
+            services.offer_on_request(req, user, confirmed_sealed=bool(request.POST.get("confirm_sealed")))
             messages.success(request, f"Told {req.requester.profile.display_name} you have {req.title}.")
         elif action == "withdraw":
             services.withdraw_offer(req, user)

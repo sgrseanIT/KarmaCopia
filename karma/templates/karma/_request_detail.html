@@ -81,10 +81,22 @@
         <div class="status">{{ requester.display_name }} got it from someone else.</div>
       {% elif req.status == "open" %}
         {% if req.offer_count %}<div class="muted small">{{ req.offer_count }} other{{ req.offer_count|pluralize }} offered</div>{% endif %}
+        {% if pilot_rule %}
+          <form method="post" action="{% url 'request_action' req.pk 'offer' %}">
+            {% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+            <div class="status food-rule">{{ pilot_rule }}</div>
+            <label class="checkrow dark terms-row"><input type="checkbox" name="confirm_sealed" required><span>{{ pilot_confirm_label }}</span></label>
+            <div class="actions row">
+              <button class="btn btn-outline-dark" type="button" onclick="closeModal()">Not me</button>
+              <button class="btn btn-primary" type="submit">I have some</button>
+            </div>
+          </form>
+        {% else %}
         <div class="actions row">
           <button class="btn btn-outline-dark" type="button" onclick="closeModal()">Not me</button>
           <form method="post" action="{% url 'request_action' req.pk 'offer' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="btn btn-primary" type="submit">I have some</button></form>
         </div>
+        {% endif %}
       {% else %}
         <div class="status">This request is closed.</div>
       {% endif %}

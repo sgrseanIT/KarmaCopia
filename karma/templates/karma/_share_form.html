@@ -9,6 +9,7 @@
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ next }}">
       {% if cupboard_item %}<input type="hidden" name="cupboard_item" value="{{ cupboard_item.pk }}">{% endif %}
+      {% if form.pilot_rule %}<div class="status food-rule">{{ form.pilot_rule }} <a href="{% url 'safety' %}" target="_blank">Safety notice</a></div>{% endif %}
       {{ form.non_field_errors }}
       <div class="field">{{ form.food_name.label_tag }}{{ form.food_name }}{{ form.food_name.errors }}</div>
       <div class="field">{{ form.quantity.label_tag }}{{ form.quantity }}{{ form.quantity.errors }}</div>
@@ -20,9 +21,14 @@
         <div class="field">{{ form.pickup_spot.label_tag }}{{ form.pickup_spot }}</div>
         <div class="field">{{ form.note.label_tag }}{{ form.note }}</div>
         <div class="field">{{ form.visibility.label_tag }}{{ form.visibility }}</div>
-        <label class="checkrow dark">{{ form.is_homemade }}<span>{{ form.is_homemade.label }}</span></label>
-        <label class="checkrow dark">{{ form.is_opened }}<span>{{ form.is_opened.label }}</span></label>
+        {% if not form.pilot_rule %}
+          <label class="checkrow dark">{{ form.is_homemade }}<span>{{ form.is_homemade.label }}</span></label>
+          <label class="checkrow dark">{{ form.is_opened }}<span>{{ form.is_opened.label }}</span></label>
+        {% endif %}
       </details>
+      {% if form.pilot_rule %}
+        <label class="checkrow dark terms-row">{{ form.confirm_sealed }}<span>{{ form.confirm_sealed.label }}</span></label>
+      {% endif %}
       <div class="actions row">
         <button class="btn btn-outline-dark" type="button" onclick="closeModal()">Cancel</button>
         <button class="btn btn-primary" type="submit">Put it on the board</button>

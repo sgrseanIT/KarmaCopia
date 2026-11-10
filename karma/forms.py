@@ -128,8 +128,38 @@ class ShareForm(forms.ModelForm):
             "note": forms.TextInput(attrs={"placeholder": "Allergens, how it was stored"}),
         }
 
+    def __init__(self, *args, **kwargs):
+        from . import services
+
+        super().__init__(*args, **kwargs)
+        self.pilot_rule = services.PILOT_FOOD_RULE if settings.PILOT_MODE else ""
+        if settings.PILOT_MODE:
+            # Homemade and opened food cannot be shared, so the options are not offered.
+            del self.fields["is_homemade"], self.fields["is_opened"]
+            self.fields["confirm_sealed"] = forms.BooleanField(
+                required=False, label=services.PILOT_CONFIRM_LABEL
+            )
+
     def clean_photo(self):
         return check_image_size(self.cleaned_data.get("photo"))
+
+    def clean(self):
+        from . import services
+
+        cleaned = super().clean()
+        if settings.PILOT_MODE:
+            name = " ".join((cleaned.get("food_name") or "").split())
+            try:
+                services.check_pilot_food_rule(
+                    FoodItem.objects.filter(name__iexact=name).first() if name else None,
+                    # Read from the raw POST: the fields are gone, but a hand-made request may send them.
+                    homemade=self.data.get("is_homemade") not in (None, "", "false", "False", "0", "off"),
+                    opened=self.data.get("is_opened") not in (None, "", "false", "False", "0", "off"),
+                    confirmed=bool(cleaned.get("confirm_sealed")),
+                )
+            except services.ShareError as exc:
+                raise forms.ValidationError(str(exc))
+        return cleaned
 
     def save(self, owner, cupboard_item=None, commit=True):
         share = super().save(commit=False)
