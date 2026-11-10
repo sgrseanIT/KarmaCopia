@@ -1,0 +1,10 @@
+[Unit]
+Description=Karmacopia nightly backup of the %i instance
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=karmacopia
+Group=karmacopia
+ExecStart=/opt/karmacopia/app/deploy/backup.sh %i

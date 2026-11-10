@@ -110,6 +110,54 @@ public left on the demo board is wiped back to the seeded state. `setup-server.s
 installs it; check it with `systemctl list-timers karmacopia-reseed.timer` and run it by
 hand with `sudo systemctl start karmacopia-reseed.service`.
 
+## Backups
+
+`backup.sh [instance]` dumps the instance's database (`pg_dump`, or a SQLite snapshot),
+archives its media folder, and writes both with a checksum list to
+`/opt/karmacopia/backups/<instance>/<date_time>/`. It then copies that folder off the
+server and deletes backups older than the keep period, here and there. If the copy fails
+the error is logged, the run is marked failed, and the local backup stays.
+
+Two settings, in the instance's env file (never in the repository):
+
+```bash
+# Where the off-server copy goes. One of:
+#   user@host:/path       rsync over SSH (the karmacopia user needs a key the host accepts)
+#   rclone:remote:path    an rclone remote, for cloud storage (configure with `rclone config` as karmacopia)
+#   /mnt/somewhere        a mounted drive
+KARMACOPIA_BACKUP_REMOTE='backup@nas.example:/volume1/karmacopia'
+KARMACOPIA_BACKUP_KEEP_DAYS=14
+```
+
+Turn on the nightly run (about 02:30) for an instance, and try one straight away:
+
+```bash
+sudo bash /opt/karmacopia/app/deploy/setup-backup.sh pilot
+sudo systemctl start karmacopia-backup@pilot.service
+sudo journalctl -u karmacopia-backup@pilot.service -n 20
+systemctl list-timers 'karmacopia-backup@*'
+```
+
+With no `KARMACOPIA_BACKUP_REMOTE` the backup is still made, with a warning that it exists
+only on this server. The pilot is the instance that matters; the demo holds only seed data.
+
+### Restoring
+
+```bash
+ls /opt/karmacopia/backups/pilot/
+sudo bash /opt/karmacopia/app/deploy/restore.sh pilot /opt/karmacopia/backups/pilot/2026-11-09_023000 --yes
+```
+
+`restore.sh` checks the checksums, stops the service, replaces the database with the
+backup, moves the media folder in use aside (it is kept as `media.before-restore-...`) and
+unpacks the backed-up one, runs migrations and starts the service. Without `--yes` it
+only says what it would do. To restore from the off-server copy, fetch the dated folder
+back to the server first (`rsync -a user@host:/path/pilot/<date_time> /tmp/`) and point
+`restore.sh` at it.
+
+Do one restore for real before the pilot opens, onto the pilot instance while it is still
+empty: make a backup, add a test Invite in the admin, restore, and check the Invite is gone.
+
 ## Abuse limits
 
 The app rate-limits sign-up (10 per hour per client), login (20 per 15 minutes) and the
@@ -148,6 +196,9 @@ sudo journalctl -u karmacopia-pilot -f    # the pilot
 | `set-public-host.sh [-i instance] host...` | karmacopia | Add public hostnames to the instance's settings and restart it. |
 | `reseed.sh` | karmacopia | Demo only: wipe and recreate the demo users and their data. |
 | `setup-tunnel.sh` | root | Demo only, first install: install cloudflared, connect the tunnel, add the hostname. |
+| `backup.sh [instance]` | karmacopia | Back up the database and media, copy off the server, prune old backups. |
+| `setup-backup.sh [instance]` | root | Install and start the nightly backup timer for an instance. |
+| `restore.sh <instance> <folder> --yes` | root | Replace an instance's database and media with a backup. |
 | `instance.sh` | (sourced) | Where an instance lives, from its name. |
 
 ## Postgres

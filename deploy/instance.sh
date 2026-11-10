@@ -12,7 +12,7 @@
 # The demo keeps the paths and names it has always had.
 
 INSTANCE=${INSTANCE:-demo}
-BASE_HOME=/opt/karmacopia
+BASE_HOME=${KARMACOPIA_BASE_HOME:-/opt/karmacopia}  # the override exists for trying scripts off the server
 
 case "$INSTANCE" in
   '' | *[!a-z0-9]* | [0-9]*)
