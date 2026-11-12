@@ -2180,3 +2180,142 @@ def test_pilot_metrics_page_is_for_staff_only(client):
 
     for definition in metrics.DEFINITIONS.values():
         assert definition in html.unescape(body)  # every figure has its definition on the page
+
+
+# ---------------------------------------------------------------------------
+# The ask bar: what is already on the board
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "typed, name, expected",
+    [
+        ("tomatoes", "Tomatoes", "exact"),
+        ("  TOMATOES ", "Tomatoes", "exact"),
+        ("tomato", "Tomatoes", "exact"),  # plurals
+        ("berry", "Berries", "exact"),
+        ("cookie", "Cookies", "exact"),
+        ("loaf", "Loaves", "exact"),
+        ("cheese swiss", "Swiss Cheese", "exact"),  # word order
+        ("cheese", "Swiss Cheese", "specific"),
+        ("cheese", "Cheddar Cheese", "specific"),
+        ("swiss cheese", "Cheese", "general"),
+        ("a bag of rice", "Rice", "general"),
+        ("swiss cheese", "Cheddar Cheese", None),  # a word in common is not enough
+        ("peanut butter", "Peanut Brittle", None),
+        ("rice", "Licorice", None),  # whole words only
+        ("tomatos", "Tomatoes", "exact"),  # typos
+        ("brocoli", "Broccoli", "exact"),
+        ("avacado", "Avocado", "exact"),
+        ("chese", "Swiss Cheese", "specific"),
+        ("pasta", "Tomato Paste", None),  # close, but a different word
+        ("pear", "Peas", None),
+        ("tee", "Tea", None),  # too short to call a typo
+        ("lemon", "Melon", None),
+        ("", "Tomatoes", None),
+        ("!!!", "Tomatoes", None),
+    ],
+)
+def test_match_food_name(typed, name, expected):
+    from karma import matching
+
+    ranks = {"exact": matching.EXACT, "specific": matching.MORE_SPECIFIC, "general": matching.MORE_GENERAL}
+    assert matching.match_food_name(typed, name) == ranks.get(expected)
+
+
+def ask(client, food_name, quantity="", **extra):
+    return client.post(reverse("request_create"), {"food_name": food_name, "quantity": quantity, **extra})
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("quantity", ["", "2 slices"])
+def test_asking_for_food_already_on_the_board_shows_it_instead(client, quantity):
+    asker, giver = make_user("asker"), make_user("giver")
+    share = make_share(giver, "Swiss Cheese")
+    client.force_login(asker)
+    resp = ask(client, "swiss cheese", quantity)
+    assert resp.status_code == 200
+    assert [s.pk for s in resp.context["matches"]] == [share.pk]
+    assert not Request.objects.exists()
+    body = resp.content.decode()
+    assert reverse("share_detail", args=[share.pk]) in body and "Ask anyway" in body
+
+
+@pytest.mark.django_db
+def test_taking_a_match_claims_the_share_and_asks_for_nothing(client):
+    asker, giver = make_user("asker"), make_user("giver")
+    share = make_share(giver, "Milk")
+    client.force_login(asker)
+    assert ask(client, "milk").status_code == 200
+    client.post(reverse("share_action", args=[share.pk, "take"]))
+    assert share.claim_by(asker) is not None
+    assert not Request.objects.exists()
+
+
+@pytest.mark.django_db
+def test_ask_anyway_creates_the_request_as_typed(client):
+    asker, giver = make_user("asker"), make_user("giver")
+    make_share(giver, "Cheese")
+    client.force_login(asker)
+    shown = ask(client, "swiss cheese", "2 slices")
+    assert shown.status_code == 200 and 'name="anyway"' in shown.content.decode()
+    resp = ask(client, "swiss cheese", "2 slices", anyway="1")
+    req = Request.objects.get()
+    assert resp["Location"] == reverse("request_detail", args=[req.pk])
+    assert (req.requester, req.food_item.name, req.quantity) == (asker, "Swiss Cheese", "2 slices")
+
+
+@pytest.mark.django_db
+def test_matches_are_partial_both_ways_and_tolerate_typos(client):
+    asker, giver = make_user("asker"), make_user("giver")
+    plain, swiss, cheddar = (make_share(giver, n) for n in ("Cheese", "Swiss Cheese", "Cheddar Cheese"))
+    make_share(giver, "Licorice")
+    broccoli = make_share(giver, "Broccoli")
+    client.force_login(asker)
+
+    def found(typed):
+        resp = ask(client, typed)
+        return [s.pk for s in resp.context["matches"]] if resp.status_code == 200 else []
+
+    # Exact first, then more specific, then more general.
+    assert found("cheese") == [plain.pk, cheddar.pk, swiss.pk]
+    assert found("swiss cheese") == [swiss.pk, plain.pk]
+    assert "already on the board" in ask(client, "cheese").content.decode()
+    assert "Something close" in ask(client, "blue cheese").content.decode()
+    assert found("brocoli") == [broccoli.pk]
+    assert found("rice") == []
+    assert Request.objects.count() == 1  # only "rice" found nothing, so only it was asked
+
+
+@pytest.mark.django_db
+def test_only_shares_the_member_could_take_are_matches(client):
+    asker, mate, stranger, friend = (make_user(n) for n in ("asker", "mate", "stranger", "friend"))
+    far = make_user("far", zip_code="10001")
+    mate.profile.household = asker.profile.household
+    mate.profile.save()
+    Friendship.connect(asker, friend)
+    make_share(asker, "Eggs")
+    make_share(mate, "Eggs")
+    make_share(stranger, "Eggs", visibility=Share.Visibility.FRIENDS)
+    make_share(far, "Eggs")
+    make_share(stranger, "Eggs", status=Share.Status.CLAIMED)
+    make_share(stranger, "Eggs", status=Share.Status.COMPLETED)
+    make_share(stranger, "Eggs", status=Share.Status.CANCELLED)
+    client.force_login(asker)
+    assert ask(client, "eggs").status_code == 302  # nothing to offer, so the ask went through
+
+    from_friend = make_share(friend, "Eggs", visibility=Share.Visibility.FRIENDS)
+    resp = ask(client, "eggs")
+    assert [s.pk for s in resp.context["matches"]] == [from_friend.pk]
+
+
+@pytest.mark.django_db
+def test_looking_for_a_match_leaves_no_new_food_item_behind(client):
+    asker, giver = make_user("asker"), make_user("giver")
+    make_share(giver, "Cheese")
+    client.force_login(asker)
+    before = FoodItem.objects.count()
+    assert ask(client, "gorgonzola cheese").status_code == 200
+    assert FoodItem.objects.count() == before
+    ask(client, "gorgonzola cheese", anyway="1")
+    assert FoodItem.objects.filter(name="Gorgonzola Cheese").exists()

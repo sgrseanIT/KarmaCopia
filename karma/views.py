@@ -29,6 +29,7 @@ from .forms import (
     SignupForm,
 )
 from .geo import distance_label, distance_miles
+from .matching import EXACT, match_food_name
 from .models import (
     Claim,
     Coupon,
@@ -483,16 +484,41 @@ def share_gone(request, pk):
 # ---------------------------------------------------------------------------
 
 
+def _takeable_shares_matching(viewer: Viewer, food_name: str):
+    """Open Shares the viewer could take whose food answers what they typed. Best match
+    first, then the board's order. Reads names only: no FoodItem is created."""
+    ranked = []
+    qs = Share.objects.filter(status=Share.Status.OPEN).select_related("owner__profile", "food_item")
+    for share in qs:
+        rank = match_food_name(food_name, share.food_item.name)
+        if rank is None:
+            continue
+        viewer.annotate(share, share.owner)
+        if share.is_mine or share.is_ours or not viewer.can_see(share):
+            continue
+        ranked.append((rank, share.days_left is None, share.days_left or 0, -share.pk, share))
+    return [entry[-1] for entry in sorted(ranked, key=lambda entry: entry[:-1])]
+
+
 @login_required
 @require_POST
 def request_create(request):
-    name = request.POST.get("food_name", "").strip()
+    name = " ".join(request.POST.get("food_name", "").split())
+    quantity, note = request.POST.get("quantity", "").strip(), request.POST.get("note", "").strip()
     if not name:
         messages.error(request, "Tell us what you need first.")
         return redirect(_next_url(request))
-    req = services.create_request(
-        request.user, name, request.POST.get("quantity", ""), request.POST.get("note", "")
-    )
+    if not request.POST.get("anyway"):
+        # Already on the board? Show it first: they can take it, or ask anyway.
+        matches = _takeable_shares_matching(Viewer(request.user), name)
+        if matches:
+            ctx = {
+                "food_name": name, "quantity": quantity, "note": note, "matches": matches,
+                # Nothing on the board is the food they named, only wider or narrower ones.
+                "close_only": match_food_name(name, matches[0].food_item.name) != EXACT,
+            }
+            return render(request, "karma/ask_matches.html", ctx)
+    req = services.create_request(request.user, name, quantity, note)
     messages.success(request, f"Asked your neighbours for {req.title}.")
     return redirect("request_detail", pk=req.pk)
 

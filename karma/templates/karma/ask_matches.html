@@ -1,0 +1,31 @@
+{% extends "karma/base.html" %}
+
+{% block title %}Already on the board - Karmacopia{% endblock %}
+{% block heading %}Karma Board{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2>{% if close_only %}Something close is on the board.{% else %}This is already on the board.{% endif %}</h2>
+    <p class="muted">You asked for {{ food_name|lower }}{% if quantity %} ({{ quantity }}){% endif %}. Take {{ matches|length|pluralize:"this,one of these" }} if it will do, or ask your neighbours anyway.</p>
+
+    <ul class="list compact">
+      {% for s in matches %}
+        <li>
+          <img class="thumb" src="{{ s.image_url }}" alt="">
+          <div class="grow"><strong>{{ s.title }}</strong> from {{ s.owner.profile.display_name }}<div class="muted small">{% if s.quantity %}{{ s.quantity }} &middot; {% endif %}{{ s.expiry_label }}{% if s.distance_label %} &middot; {{ s.distance_label }}{% endif %}</div></div>
+          <a class="btn btn-small btn-primary" href="{% url 'share_detail' s.pk %}" hx-get="{% url 'share_detail' s.pk %}" hx-target="#modal">Take it</a>
+        </li>
+      {% endfor %}
+    </ul>
+
+    <form method="post" action="{% url 'request_create' %}" class="actions">
+      {% csrf_token %}
+      <input type="hidden" name="food_name" value="{{ food_name }}">
+      <input type="hidden" name="quantity" value="{{ quantity }}">
+      <input type="hidden" name="note" value="{{ note }}">
+      <input type="hidden" name="anyway" value="1">
+      <button class="btn btn-primary btn-block" type="submit">Ask anyway</button>
+    </form>
+    <div class="actions"><a class="btn btn-outline-dark btn-block" href="{% url 'board' %}">Back to the board</a></div>
+  </div>
+{% endblock %}
