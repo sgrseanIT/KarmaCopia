@@ -9,7 +9,7 @@ INSTANCE=${1:-${INSTANCE:-demo}}
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=deploy/instance.sh
 . "$HERE/instance.sh"
-REPO_URL=${REPO_URL:-git@github.com:sgrseanIT/KarmaCopia.git}
+REPO_URL=${REPO_URL:-https://github.com/sgrseanIT/KarmaCopia.git}
 LAN_CIDR=${LAN_CIDR:-192.168.4.0/24}
 
 echo "== packages"

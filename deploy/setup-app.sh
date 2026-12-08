@@ -5,7 +5,7 @@ set -euo pipefail
 
 # shellcheck source=deploy/instance.sh
 . "$(dirname "$(readlink -f "$0")")/instance.sh"
-REPO_URL=${REPO_URL:-git@github.com:sgrseanIT/KarmaCopia.git}
+REPO_URL=${REPO_URL:-https://github.com/sgrseanIT/KarmaCopia.git}
 
 export PATH="$HOME/.local/bin:$PATH"
 
@@ -14,7 +14,8 @@ if ! command -v uv >/dev/null; then
   curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null
 fi
 
-# Read-only deploy key for the private GitHub repo. Shared by every instance.
+# SSH key for the karmacopia user, shared by every instance. The public repository clones
+# over HTTPS without it; it is for rsync backups, or a deploy key if REPO_URL is an SSH address.
 mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
 if [ ! -f "$HOME/.ssh/id_ed25519" ]; then
   ssh-keygen -q -t ed25519 -N "" -C "karmacopia deploy key on $(hostname)" -f "$HOME/.ssh/id_ed25519"
@@ -32,7 +33,7 @@ if [ ! -d "$APP_DIR/.git" ]; then
     echo "!! Could not clone $REPO_URL"
     sed 's/^/   /' /tmp/clone.err
     echo
-    echo "   Add this deploy key (read-only) at https://github.com/sgrseanIT/KarmaCopia/settings/keys"
+    echo "   If REPO_URL is an SSH address, add this key as a read-only deploy key on the repository,"
     echo "   then run setup-server.sh again:"
     echo
     cat "$HOME/.ssh/id_ed25519.pub"
