@@ -1,6 +1,6 @@
 # Deploying to the Debian server
 
-Target: Sean's Debian machine at 192.168.4.111. Gunicorn under systemd on
+Target: Sean's Debian machine at <server-ip>. Gunicorn under systemd on
 localhost:8000, Postgres, WhiteNoise for static files, Django serving uploaded media.
 Public traffic arrives through a Cloudflare Tunnel at https://www.karmacopia.app/;
 port 8000 is not open on the LAN any more, only SSH on 22. The first-install steps
@@ -64,7 +64,7 @@ printf 'Defaults:karmacopia !requiretty\nkarmacopia ALL=(root) NOPASSWD: /usr/bi
   | sudo tee /etc/sudoers.d/karmacopia && sudo chmod 440 /etc/sudoers.d/karmacopia
 
 # Firewall
-sudo ufw allow from 192.168.4.0/24 to any port 8000 proto tcp
+sudo ufw allow from <lan-cidr> to any port 8000 proto tcp
 ```
 
 Then as the service user:
@@ -101,7 +101,7 @@ sudo systemctl enable --now karmacopia
 sudo systemctl status karmacopia
 ```
 
-Open http://192.168.4.111:8000/ from any device on the LAN.
+Open http://<server-ip>:8000/ from any device on the LAN.
 
 ## Nightly reseed
 

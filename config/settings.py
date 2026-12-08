@@ -39,6 +39,12 @@ SECRET_KEY = env('DJANGO_SECRET_KEY', 'django-insecure-dev-only-!9l)61zf=@1#o9ol
 
 DEBUG = env_bool('DJANGO_DEBUG', True)
 
+if not DEBUG and not env('DJANGO_SECRET_KEY'):
+    from django.core.exceptions import ImproperlyConfigured
+
+    # The fallback key above is in the repository, so it must never sign real sessions.
+    raise ImproperlyConfigured('Set DJANGO_SECRET_KEY when DJANGO_DEBUG is off.')
+
 ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1')
 
 CSRF_TRUSTED_ORIGINS = env_list('DJANGO_CSRF_TRUSTED_ORIGINS')

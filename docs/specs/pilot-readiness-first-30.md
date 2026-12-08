@@ -1,6 +1,6 @@
 # Spec: pilot readiness for the first 30 households
 
-Covers four of the prerequisites in `docs/funding-plan-2026.md` section 3.4: households,
+Covers four prerequisites for the pilot: households,
 invite-only sign-up with recorded acceptance of the terms, redemption recording, and a
 separate pilot instance.
 

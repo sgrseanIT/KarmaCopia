@@ -323,7 +323,7 @@ data nightly at 03:30. Still worth doing in the Cloudflare dashboard, no code ne
 Access policy to restrict the site to invited emails during investor demos, Bot Fight
 Mode, and a rate-limiting rule on `/signup/` and `/login/`. 58 tests pass.
 - Deploy to Sean's Debian machine (decided 2026-11-03): Postgres, gunicorn and Caddy, exposed over HTTPS with Tailscale Funnel or a Cloudflare Tunnel so the demo can be shown from a phone. The same box hosts the closed pilot afterwards. Development stays on the Windows machine.
-- Pulled forward and DONE (2026-11-03): the first LAN-only deployment is live at http://192.168.4.111:8000/ on the Debian 13 box "nomad". Gunicorn runs under systemd as the `karmacopia` service user from `/opt/karmacopia/app`, with SQLite and media under `/opt/karmacopia/data`, WhiteNoise for static files, and ufw allowing 8000 from 192.168.4.0/24 only. The server clones the private repo with its own read-only deploy key. Demo data is seeded and the demo user `sean` is a Django admin there. Everything is scripted under `deploy/`: `setup-server.sh` (root, idempotent) for first install, `deploy.sh` (as the service user) for updates. The sudo user for the box is `karmadev`, reached from the Windows machine as `ssh karmacopia`.
+- Pulled forward and DONE (2026-11-03): the first LAN-only deployment is live at http://<server-ip>:8000/ on a Debian 13 box. Gunicorn runs under systemd as the `karmacopia` service user from `/opt/karmacopia/app`, with SQLite and media under `/opt/karmacopia/data`, WhiteNoise for static files, and ufw allowing 8000 from <lan-cidr> only. The server clones the private repo with its own read-only deploy key. Demo data is seeded and the demo user `sean` is a Django admin there. Everything is scripted under `deploy/`: `setup-server.sh` (root, idempotent) for first install, `deploy.sh` (as the service user) for updates.
 
 Each phase ends with a commit and a short demo. Phases 1 and 2 are the point of the PoC;
 3 and 4 can be trimmed if time is short.
@@ -398,5 +398,5 @@ version of the real product rather than a throwaway. Concretely:
   - Moderation, abuse and spam handling for a user-generated board.
   - Account recovery, email delivery, terms of service and a privacy policy.
   - Payments and tax handling if sellers transact in-app.
-- Pitch deck refreshed 2026-11-03: a 14-slide first-touch deck at https://claude.ai/artifact/CHFvCrkQo5dgDLvpfcsx9M with current competitor and food-waste figures, a post-money SAFE ask, and product screenshots. The pressure-test notes and pre-meeting checklist are in `docs/pitch-review-2026.md`.
+- Pitch deck refreshed 2026-11-03: a 14-slide first-touch deck with current competitor and food-waste figures and product screenshots. The deck and its review notes are kept outside this repository.
 - Refresh the competition slide before the pitch (done in the 2026 deck). The 2017 comparison (Copia, Josephine, Olio) is nine years old; at minimum re-check Olio's US presence and Too Good To Go, and confirm which of the three still exist in the form described.
